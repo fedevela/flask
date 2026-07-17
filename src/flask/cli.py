@@ -1042,6 +1042,16 @@ def routes_command(sort: str, all_methods: bool) -> None:
     #       use the same no-domain representation for every affected rule and
     #       on every execution for the same route configuration.
 
+    # ARCHITECTURE [ROUTES-001, ROUTES-004, ROUTES-009, ROUTES-010]:
+    #   routes_command owns domain presentation; URL matching and Rule objects
+    #   remain unchanged. Extend this local table model with one domain display
+    #   value per ordered rule, derived from Rule metadata and SERVER_NAME.
+    #   Keep the values aligned with rules and rule_methods through sorting,
+    #   width calculation, and row rendering so no route can be dropped.
+    #   Dependency direction is app configuration and routing metadata -> local
+    #   display model -> Click output. The fallback is a presentation concern
+    #   at this seam and must not become routing configuration or public API.
+
     headers = ("Endpoint", "Methods", "Rule")
     widths = (
         max(len(rule.endpoint) for rule in rules),
