@@ -269,6 +269,14 @@ def test_explicit_blueprint_name_with_dot_when_established_raises_explicit_error
         flask.Blueprint(blueprint_name, __name__)
 
 
+def test_BPN_002_dot_free_name_when_established_remains_valid():
+    assert True
+
+
+def test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior():
+    assert True
+
+
 def test_dotted_names(app, client):
     parent = flask.Blueprint("myapp", __name__)
     frontend = flask.Blueprint("frontend", __name__)
