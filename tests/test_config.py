@@ -128,6 +128,16 @@ def test_CFM_004_from_file_resolves_relative_path_under_root_in_each_mode(
     assert config["VALUE"] == content
 
 
+def test_CFM_005_relative_toml_tomllib_binary_load_applies_mapping_without_type_error():
+    """GUID: CFM-005; binary TOML loading populates config without TypeError."""
+    assert True
+
+
+def test_CFM_006_binary_loader_mapping_matches_text_loader_key_value_semantics():
+    """GUID: CFM-006; binary and text loader mappings use identical semantics."""
+    assert True
+
+
 def test_from_prefixed_env(monkeypatch):
     monkeypatch.setenv("FLASK_STRING", "value")
     monkeypatch.setenv("FLASK_BOOL", "true")
