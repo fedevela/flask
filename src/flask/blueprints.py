@@ -181,10 +181,10 @@ class Blueprint(Scaffold):
         root_path: t.Optional[str] = None,
         cli_group: t.Optional[str] = _sentinel,  # type: ignore
     ):
-        # BPN-001 architecture: Blueprint owns explicit-name validation at
-        # this construction boundary, before Scaffold initializes any state.
-        # ``self.name = name`` below is the integration seam; registration and
-        # nested-blueprint composition consume only the established name.
+        # BPN-001: Dots are reserved for nested blueprint names.
+        if "." in name:
+            raise ValueError("'name' may not contain a dot '.' character.")
+
         super().__init__(
             import_name=import_name,
             static_folder=static_folder,
@@ -192,13 +192,6 @@ class Blueprint(Scaffold):
             template_folder=template_folder,
             root_path=root_path,
         )
-        # BPN-001: Establish an explicitly supplied blueprint name.
-        # INPUT: Receive the caller-supplied ``name`` unchanged.
-        # DECISION: If ``name`` contains ``.`` anywhere (including a leading,
-        # trailing, repeated, or multiple occurrence), raise an explicit error
-        # and stop initialization before establishing ``self.name``.
-        # SUCCESS: Otherwise, establish ``self.name`` from ``name`` without
-        # imposing restrictions on any non-dot character.
         self.name = name
         self.url_prefix = url_prefix
         self.subdomain = subdomain

@@ -254,7 +254,7 @@ def test_templates_list(test_apps):
 
 
 @pytest.mark.parametrize(
-    "_blueprint_name",
+    "blueprint_name",
     (
         pytest.param(".admin", id="BPN-001-leading-dot"),
         pytest.param("admin.", id="BPN-001-trailing-dot"),
@@ -263,14 +263,16 @@ def test_templates_list(test_apps):
     ),
 )
 def test_explicit_blueprint_name_with_dot_when_established_raises_explicit_error(
-    _blueprint_name,
+    blueprint_name,
 ):
-    assert True
+    with pytest.raises(ValueError):
+        flask.Blueprint(blueprint_name, __name__)
 
 
 def test_dotted_names(app, client):
-    frontend = flask.Blueprint("myapp.frontend", __name__)
-    backend = flask.Blueprint("myapp.backend", __name__)
+    parent = flask.Blueprint("myapp", __name__)
+    frontend = flask.Blueprint("frontend", __name__)
+    backend = flask.Blueprint("backend", __name__)
 
     @frontend.route("/fe")
     def frontend_index():
@@ -284,8 +286,9 @@ def test_dotted_names(app, client):
     def backend_index():
         return flask.url_for("myapp.frontend.frontend_index")
 
-    app.register_blueprint(frontend)
-    app.register_blueprint(backend)
+    parent.register_blueprint(frontend)
+    parent.register_blueprint(backend)
+    app.register_blueprint(parent)
 
     assert client.get("/fe").data.strip() == b"/be"
     assert client.get("/fe2").data.strip() == b"/fe"
