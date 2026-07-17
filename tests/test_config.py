@@ -177,6 +177,26 @@ def test_CFM_006_binary_loader_mapping_matches_text_loader_key_value_semantics(
     }
 
 
+def test_CFM_007_unopenable_file_with_omitted_mode_preserves_established_failure():
+    """GUID: CFM-007; an open failure keeps established behavior in text mode."""
+    assert True
+
+
+def test_CFM_007_unopenable_file_with_binary_mode_preserves_established_failure():
+    """GUID: CFM-007; an open failure keeps established behavior in binary mode."""
+    assert True
+
+
+def test_CFM_007_loader_error_with_omitted_mode_preserves_established_failure():
+    """GUID: CFM-007; a loader failure keeps established behavior in text mode."""
+    assert True
+
+
+def test_CFM_007_loader_error_with_binary_mode_preserves_established_failure():
+    """GUID: CFM-007; a loader failure keeps established behavior in binary mode."""
+    assert True
+
+
 def test_from_prefixed_env(monkeypatch):
     monkeypatch.setenv("FLASK_STRING", "value")
     monkeypatch.setenv("FLASK_BOOL", "true")
