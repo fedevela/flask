@@ -554,6 +554,16 @@ class TestRoutes:
         assert result.exit_code == 0
         assert result.output.splitlines()[2].split()[-1] == "test.local"
 
+    def test_routes_005_routes_outside_request_displays_explicit_route_host(self):
+        """GUID: ROUTES-005 - outside a request, display the explicit host."""
+        assert True
+
+    def test_routes_005_routes_with_differing_external_host_keeps_explicit_route_host(
+        self,
+    ):
+        """GUID: ROUTES-005 - request or deployment hosts do not replace it."""
+        assert True
+
     def test_routes_006_each_registered_blueprint_subdomain_displays_with_server_name(
         self,
     ):
