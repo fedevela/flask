@@ -516,11 +516,31 @@ class TestRoutes:
 
     def test_routes_002_registered_admin_subdomain_displays_admin_test_local(self):
         """GUID: ROUTES-002 - registered admin displays admin.test.local."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        bp = Blueprint("admin", __name__)
+        bp.add_url_rule("/", endpoint="index")
+        app.register_blueprint(bp, subdomain="admin")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "admin.test.local"
 
     def test_routes_003_registered_test_subdomain_displays_test_test_local(self):
         """GUID: ROUTES-003 - registered test displays test.test.local."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        bp = Blueprint("test", __name__)
+        bp.add_url_rule("/", endpoint="index")
+        app.register_blueprint(bp, subdomain="test")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "test.test.local"
 
     def test_routes_004_route_without_subdomain_displays_server_name(self):
         """GUID: ROUTES-004 - a base route displays SERVER_NAME."""
@@ -538,7 +558,27 @@ class TestRoutes:
         self,
     ):
         """GUID: ROUTES-006 - each registered subdomain displays with SERVER_NAME."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        admin = Blueprint("admin", __name__)
+        admin.add_url_rule("/admin", endpoint="index")
+        test = Blueprint("test", __name__)
+        test.add_url_rule("/test", endpoint="index")
+        app.register_blueprint(admin, subdomain="admin")
+        app.register_blueprint(test, subdomain="test")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        rows = {
+            line.split()[0]: line.split()[-1]
+            for line in result.output.splitlines()[2:]
+        }
+        assert rows == {
+            "admin.index": "admin.test.local",
+            "test.index": "test.test.local",
+        }
 
     def test_routes_009_no_subdomain_routes_command_succeeds(self):
         """GUID: ROUTES-009 - the routes command succeeds for base routes."""

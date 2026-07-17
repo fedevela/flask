@@ -1023,27 +1023,14 @@ def routes_command(sort: str, all_methods: bool) -> None:
     if not isinstance(server_name, str) or not server_name.strip():
         server_name = "<none>"
 
-    # ROUTES-001, ROUTES-004, ROUTES-009, ROUTES-010: Keep one domain value
-    # aligned with every rule.
-    #
-    # ROUTES-002, ROUTES-003, ROUTES-006 pseudocode:
-    # FOR EACH rule in rules, preserving iteration order:
-    #     READ the rule's subdomain preserved by blueprint registration.
-    #     IF server_name is the "<none>" failure sentinel:
-    #         APPEND "<none>"; CONTINUE without constructing a partial domain.
-    #     IF the registered subdomain is present:
-    #         APPEND registered_subdomain + "." + server_name.
-    #     ELSE:
-    #         APPEND server_name unchanged for the base-domain route.
-    # HAND OFF one domain per rule to width calculation and row rendering so
-    # each route retains its own registered subdomain in the displayed domain.
-    #
-    # ROUTES-002, ROUTES-003, ROUTES-006 architecture boundary:
-    # - The URL map remains the owner of registration data on each Rule.
-    # - This command owns the display-only projection from Rule.subdomain and
-    #   SERVER_NAME to one string per rule; blueprint registration stays
-    #   upstream and table layout stays downstream of this list contract.
-    rule_domains: list[str] = [server_name] * len(rules)
+    # ROUTES-001, ROUTES-002, ROUTES-003, ROUTES-004, ROUTES-006, ROUTES-009,
+    # ROUTES-010: Keep one complete displayed domain aligned with every rule.
+    rule_domains: list[str] = [
+        f"{rule.subdomain}.{server_name}"
+        if rule.subdomain and server_name != "<none>"
+        else server_name
+        for rule in rules
+    ]
 
     headers = ("Endpoint", "Methods", "Rule", "Domain")
     widths = (
