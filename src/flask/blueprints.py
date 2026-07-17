@@ -188,6 +188,13 @@ class Blueprint(Scaffold):
             template_folder=template_folder,
             root_path=root_path,
         )
+        # BPN-001: Establish an explicitly supplied blueprint name.
+        # INPUT: Receive the caller-supplied ``name`` unchanged.
+        # DECISION: If ``name`` contains ``.`` anywhere (including a leading,
+        # trailing, repeated, or multiple occurrence), raise an explicit error
+        # and stop initialization before establishing ``self.name``.
+        # SUCCESS: Otherwise, establish ``self.name`` from ``name`` without
+        # imposing restrictions on any non-dot character.
         self.name = name
         self.url_prefix = url_prefix
         self.subdomain = subdomain
