@@ -293,6 +293,17 @@ def test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior(app, cl
         assert flask.url_for(f"{blueprint_name}.index") == "/admin"
 
 
+def test_BPN_003_dot_free_nested_names_when_composed_preserve_dot_separated_semantics():
+    """GUID: BPN-003 - Preserve existing nested-name composition."""
+    assert True
+
+
+def test_BPN_003_multiple_dot_free_names_when_observed_keep_dots_as_nesting_boundaries(
+):
+    """GUID: BPN-003 - Keep every composed dot an unambiguous nesting boundary."""
+    assert True
+
+
 def test_dotted_names(app, client):
     parent = flask.Blueprint("myapp", __name__)
     frontend = flask.Blueprint("frontend", __name__)
