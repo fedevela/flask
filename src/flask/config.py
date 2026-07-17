@@ -258,6 +258,21 @@ class Config(dict):
 
         .. versionadded:: 2.0
         """
+        # Pseudocode contract for CFM-001, CFM-002, CFM-003, and CFM-004:
+        # PROCEDURE from_file(filename, load, silent=False, mode omitted):
+        #   CFM-004: resolve filename against root_path before opening it,
+        #            independent of the selected stream mode.
+        #   CFM-001: IF mode is omitted, select the existing text-read mode.
+        #   CFM-002: ELSE IF mode equals "b", select binary-read mode.
+        #   Open the resolved path once using the selected read mode.
+        #   CFM-003: pass that opened file object directly to load; retain the
+        #            mapping returned by load after the file context closes.
+        #   IF opening or loading raises OSError:
+        #       IF silent is true AND errno denotes missing file or directory,
+        #           return False.
+        #       ELSE annotate the error as a configuration-load failure and
+        #           propagate it.
+        #   Pass the retained mapping to from_mapping and return its result.
         filename = os.path.join(self.root_path, filename)
 
         try:
