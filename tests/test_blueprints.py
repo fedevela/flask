@@ -269,12 +269,28 @@ def test_explicit_blueprint_name_with_dot_when_established_raises_explicit_error
         flask.Blueprint(blueprint_name, __name__)
 
 
-def test_BPN_002_dot_free_name_when_established_remains_valid():
-    assert True
+@pytest.mark.parametrize("blueprint_name", ("admin", "admin-panel_v1", "admin panel"))
+def test_BPN_002_dot_free_name_when_established_remains_valid(blueprint_name):
+    blueprint = flask.Blueprint(blueprint_name, __name__)
+
+    assert blueprint.name == blueprint_name
 
 
-def test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior():
-    assert True
+def test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior(app, client):
+    blueprint_name = "admin-panel_v1"
+    blueprint = flask.Blueprint(blueprint_name, __name__)
+
+    @blueprint.route("/admin")
+    def index():
+        return flask.request.blueprint
+
+    app.register_blueprint(blueprint)
+
+    assert app.blueprints[blueprint_name] is blueprint
+    assert client.get("/admin").data == blueprint_name.encode()
+
+    with app.test_request_context():
+        assert flask.url_for(f"{blueprint_name}.index") == "/admin"
 
 
 def test_dotted_names(app, client):
