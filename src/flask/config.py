@@ -312,6 +312,14 @@ class Config(dict):
         #       IF load raises any other exception, allow that exception to
         #           propagate unchanged; do not translate, conceal, or retry it.
         #       On either failure path, do not hand a mapping to from_mapping.
+        #
+        # Architecture contract for CFM-007:
+        #   Config.from_file owns the file-opening boundary and the established
+        #   OSError annotation/silent policy for both opening and loading.
+        #   The injected load callable is the parsing port: exceptions cross
+        #   this seam unchanged except for that existing OSError policy.
+        #   from_mapping is a success-only downstream dependency and must stay
+        #   outside the opening/loading failure boundary.
         filename = os.path.join(self.root_path, filename)
 
         try:
