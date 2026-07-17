@@ -85,6 +85,11 @@ class BlueprintSetupState:
         to the application.  The endpoint is automatically prefixed with the
         blueprint's name.
         """
+        # BPN-005 routing boundary: this setup-state adapter owns resolution of
+        # the blueprint's existing route configuration and the single handoff
+        # to ``Flask.add_url_rule``. The application router remains downstream;
+        # neither layer may reinterpret an already accepted dot-free blueprint
+        # name or introduce a second blueprint-name validation boundary.
         # BPN-005 verification:
         # test_BPN_005_registered_dot_free_blueprint_route_when_requested_resolves_unchanged
         # INPUT: Receive a route deferred by a valid dot-free blueprint and
@@ -318,6 +323,11 @@ class Blueprint(Scaffold):
         :param first_registration: Whether this is the first time this
             blueprint has been registered on the application.
         """
+        # BPN-005 registration boundary: ``Blueprint.register`` owns the
+        # application-registry update and the propagation of existing
+        # registration options into ``BlueprintSetupState``. Constructor-level
+        # name acceptance is upstream; registration and its deferred consumers
+        # depend on that accepted dot-free name as an opaque stored value.
         # BPN-005 verification:
         # test_BPN_005_dot_free_blueprint_with_existing_configuration_when_registered_succeeds_unchanged
         # INPUT: Receive a blueprint whose explicit name is dot-free, the
