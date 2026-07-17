@@ -238,6 +238,7 @@ class Config(dict):
         filename: str,
         load: t.Callable[[t.IO[t.Any]], t.Mapping],
         silent: bool = False,
+        mode: str = "t",
     ) -> bool:
         """Update the values in the config from a file that is loaded
         using the ``load`` parameter. The loaded data is passed to the
@@ -258,9 +259,14 @@ class Config(dict):
         :type load: ``Callable[[Reader], Mapping]`` where ``Reader``
             implements a ``read`` method.
         :param silent: Ignore the file if it doesn't exist.
+        :param mode: The mode in which to open the file. Use ``"b"`` to open
+            the file in binary mode.
         :return: ``True`` if the file was loaded successfully.
 
         .. versionadded:: 2.0
+
+        .. versionchanged:: 2.3
+            The ``mode`` parameter was added.
         """
         # Pseudocode contract for CFM-001, CFM-002, CFM-003, and CFM-004:
         # PROCEDURE from_file(filename, load, silent=False, mode omitted):
@@ -280,7 +286,7 @@ class Config(dict):
         filename = os.path.join(self.root_path, filename)
 
         try:
-            with open(filename) as f:
+            with open(filename, f"r{mode}") as f:
                 obj = load(f)
         except OSError as e:
             if silent and e.errno in (errno.ENOENT, errno.EISDIR):

@@ -37,24 +37,95 @@ def test_config_from_file():
     common_object_test(app)
 
 
-def test_CFM_001_from_file_without_mode_opens_text_readable_stream():
+def test_CFM_001_from_file_without_mode_opens_text_readable_stream(tmp_path):
     """GUID: CFM-001; omitted mode preserves text-readable file behavior."""
-    assert True
+    config_file = tmp_path / "config.json"
+    config_file.write_text('{"VALUE": "text"}')
+    config = flask.Config(str(tmp_path))
+
+    def load(file):
+        assert file.readable()
+        assert isinstance(file.read(0), str)
+        file.seek(0)
+        return json.load(file)
+
+    assert config.from_file("config.json", load)
+    assert config["VALUE"] == "text"
 
 
-def test_CFM_002_from_file_with_binary_mode_opens_binary_readable_stream():
+def test_CFM_002_from_file_with_binary_mode_opens_binary_readable_stream(tmp_path):
     """GUID: CFM-002; mode='b' provides a binary-readable file stream."""
-    assert True
+    config_file = tmp_path / "config.json"
+    config_file.write_bytes(b'{"VALUE": "binary"}')
+    config = flask.Config(str(tmp_path))
+
+    def load(file):
+        assert file.readable()
+        assert isinstance(file.read(0), bytes)
+        file.seek(0)
+        return json.load(file)
+
+    assert config.from_file("config.json", load, mode="b")
+    assert config["VALUE"] == "binary"
 
 
-def test_CFM_003_from_file_passes_opened_file_object_directly_to_loader():
+def test_CFM_003_from_file_passes_opened_file_object_directly_to_loader(
+    tmp_path, monkeypatch
+):
     """GUID: CFM-003; the loader receives the opened file object directly."""
-    assert True
+    config_file = tmp_path / "config.json"
+    config_file.write_text('{"VALUE": true}')
+    config = flask.Config(str(tmp_path))
+    real_open = open
+    opened_file = None
+
+    class OpenedFile:
+        def __enter__(self):
+            nonlocal opened_file
+            opened_file = self.file = real_open(config_file, "rt")
+            return opened_file
+
+        def __exit__(self, *args):
+            self.file.close()
+
+    monkeypatch.setattr("builtins.open", lambda *args, **kwargs: OpenedFile())
+
+    def load(file):
+        assert file is opened_file
+        return json.load(file)
+
+    assert config.from_file("config.json", load)
+    assert config["VALUE"] is True
 
 
-def test_CFM_004_from_file_resolves_relative_path_under_root_in_each_mode():
+@pytest.mark.parametrize(("mode", "content"), [(None, "text"), ("b", b"binary")])
+def test_CFM_004_from_file_resolves_relative_path_under_root_in_each_mode(
+    tmp_path, mode, content
+):
     """GUID: CFM-004; relative paths resolve under root_path in both modes."""
-    assert True
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    config_file = config_dir / "value"
+
+    if mode is None:
+        config_file.write_text(content)
+    else:
+        config_file.write_bytes(content)
+
+    config = flask.Config(str(config_dir))
+    seen_name = None
+
+    def load(file):
+        nonlocal seen_name
+        seen_name = file.name
+        return {"VALUE": file.read()}
+
+    if mode is None:
+        assert config.from_file("value", load)
+    else:
+        assert config.from_file("value", load, mode=mode)
+    assert seen_name == str(config_file)
+    assert config["VALUE"] == content
 
 
 def test_from_prefixed_env(monkeypatch):
