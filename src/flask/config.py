@@ -229,19 +229,12 @@ class Config(dict):
             if key.isupper():
                 self[key] = getattr(obj, key)
 
-    # Architecture contract (CFM-001 through CFM-006):
-    # Config.from_file owns the root-relative path and stream-mode boundary. The
-    # injected loader owns consumption of that stream, including binary TOML
-    # parsing (CFM-005), and returns a format-neutral mapping. Config.from_mapping
-    # remains the sole owner of key filtering and value application (CFM-006).
-    # Dependencies point from from_file to these two seams; neither seam owns path
-    # resolution or mode selection.
     def from_file(
         self,
         filename: str,
         load: t.Callable[[t.IO[t.Any]], t.Mapping],
         silent: bool = False,
-        mode: str = "t",
+        text: bool = True,
     ) -> bool:
         """Update the values in the config from a file that is loaded
         using the ``load`` parameter. The loaded data is passed to the
@@ -252,8 +245,8 @@ class Config(dict):
             import json
             app.config.from_file("config.json", load=json.load)
 
-            import toml
-            app.config.from_file("config.toml", load=toml.load)
+            import tomllib
+            app.config.from_file("config.toml", load=tomllib.load, text=False)
 
         :param filename: The path to the data file. This can be an
             absolute path or relative to the config root path.
@@ -262,68 +255,18 @@ class Config(dict):
         :type load: ``Callable[[Reader], Mapping]`` where ``Reader``
             implements a ``read`` method.
         :param silent: Ignore the file if it doesn't exist.
-        :param mode: The mode in which to open the file. Use ``"b"`` to open
-            the file in binary mode.
+        :param text: Open the file in text or binary mode.
         :return: ``True`` if the file was loaded successfully.
 
         .. versionadded:: 2.0
 
         .. versionchanged:: 2.3
-            The ``mode`` parameter was added.
+            The ``text`` parameter was added.
         """
-        # Pseudocode contract for CFM-001, CFM-002, CFM-003, and CFM-004:
-        # PROCEDURE from_file(filename, load, silent=False, mode omitted):
-        #   CFM-004: resolve filename against root_path before opening it,
-        #            independent of the selected stream mode.
-        #   CFM-001: IF mode is omitted, select the existing text-read mode.
-        #   CFM-002: ELSE IF mode equals "b", select binary-read mode.
-        #   Open the resolved path once using the selected read mode.
-        #   CFM-003: pass that opened file object directly to load; retain the
-        #            mapping returned by load after the file context closes.
-        #   IF opening or loading raises OSError:
-        #       IF silent is true AND errno denotes missing file or directory,
-        #           return False.
-        #       ELSE annotate the error as a configuration-load failure and
-        #           propagate it.
-        #   Pass the retained mapping to from_mapping and return its result.
-        #
-        # Pseudocode contract for CFM-005 and CFM-006:
-        #   CFM-005: GIVEN a root-relative TOML path and mode "b", resolve the
-        #            path, open a binary-readable stream, and pass that stream
-        #            unchanged to the loader so it can return a mapping without
-        #            a text-versus-binary adaptation TypeError.
-        #   IF the binary loader raises an exception, follow the same failure
-        #       path above; do not replace or reinterpret the loader exception.
-        #   CFM-006: AFTER either a text-mode or binary-mode loader returns a
-        #            mapping, hand that mapping to the same from_mapping step.
-        #   Apply the established key filtering and value preservation there,
-        #       independent of the stream mode, and return its result.
-        #
-        # Pseudocode contract for CFM-007:
-        #   FOR each supported selection (mode omitted, mode equals "b"):
-        #       Attempt to open the resolved file using that selection.
-        #       IF opening raises OSError:
-        #           Apply the established silent/missing-file decision above.
-        #           Otherwise add the established configuration-load context
-        #               to that same error and re-raise it.
-        #       ELSE invoke load once with the opened file object.
-        #       IF load raises OSError, apply that same established OSError
-        #           decision and re-raise path; do not substitute a new error.
-        #       IF load raises any other exception, allow that exception to
-        #           propagate unchanged; do not translate, conceal, or retry it.
-        #       On either failure path, do not hand a mapping to from_mapping.
-        #
-        # Architecture contract for CFM-007:
-        #   Config.from_file owns the file-opening boundary and the established
-        #   OSError annotation/silent policy for both opening and loading.
-        #   The injected load callable is the parsing port: exceptions cross
-        #   this seam unchanged except for that existing OSError policy.
-        #   from_mapping is a success-only downstream dependency and must stay
-        #   outside the opening/loading failure boundary.
         filename = os.path.join(self.root_path, filename)
 
         try:
-            with open(filename, f"r{mode}") as f:
+            with open(filename, "r" if text else "rb") as f:
                 mapping = load(f)
         except OSError as e:
             if silent and e.errno in (errno.ENOENT, errno.EISDIR):
