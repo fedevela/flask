@@ -293,15 +293,56 @@ def test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior(app, cl
         assert flask.url_for(f"{blueprint_name}.index") == "/admin"
 
 
-def test_BPN_003_dot_free_nested_names_when_composed_preserve_dot_separated_semantics():
+def test_BPN_003_dot_free_nested_names_when_composed_preserve_dot_separated_semantics(
+    app, client
+):
     """GUID: BPN-003 - Preserve existing nested-name composition."""
-    assert True
+    parent = flask.Blueprint("parent", __name__)
+    child = flask.Blueprint("child", __name__)
+
+    @child.route("/child")
+    def index():
+        return flask.request.blueprint
+
+    parent.register_blueprint(child)
+    app.register_blueprint(parent)
+
+    endpoint = "parent.child.index"
+
+    assert endpoint in app.view_functions
+    assert client.get("/child").data == b"parent.child"
+
+    with app.test_request_context():
+        assert flask.url_for(endpoint) == "/child"
 
 
 def test_BPN_003_multiple_dot_free_names_when_observed_keep_dots_as_nesting_boundaries(
+    app, client
 ):
     """GUID: BPN-003 - Keep every composed dot an unambiguous nesting boundary."""
-    assert True
+    names = ("root", "section", "leaf")
+    root = flask.Blueprint(names[0], __name__)
+    section = flask.Blueprint(names[1], __name__)
+    leaf = flask.Blueprint(names[2], __name__)
+
+    @leaf.route("/leaf")
+    def index():
+        return flask.request.blueprint
+
+    section.register_blueprint(leaf)
+    root.register_blueprint(section)
+    app.register_blueprint(root)
+
+    composed_name = "root.section.leaf"
+    endpoint = f"{composed_name}.index"
+
+    assert composed_name.split(".") == list(names)
+    assert composed_name.count(".") == len(names) - 1
+    assert endpoint in app.view_functions
+    assert client.get("/leaf").data == composed_name.encode()
+
+    with app.test_request_context():
+        assert flask.url_for(endpoint) == "/leaf"
 
 
 def test_dotted_names(app, client):
