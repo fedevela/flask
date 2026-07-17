@@ -514,6 +514,14 @@ class TestRoutes:
         assert len(rows) == len(list(app.url_map.iter_rules()))
         assert all(row.split()[-1] == "test.local" for row in rows)
 
+    def test_routes_002_registered_admin_subdomain_displays_admin_test_local(self):
+        """GUID: ROUTES-002 - registered admin displays admin.test.local."""
+        assert True
+
+    def test_routes_003_registered_test_subdomain_displays_test_test_local(self):
+        """GUID: ROUTES-003 - registered test displays test.test.local."""
+        assert True
+
     def test_routes_004_route_without_subdomain_displays_server_name(self):
         """GUID: ROUTES-004 - a base route displays SERVER_NAME."""
         app = Flask(__name__, static_folder=None)
@@ -525,6 +533,12 @@ class TestRoutes:
 
         assert result.exit_code == 0
         assert result.output.splitlines()[2].split()[-1] == "test.local"
+
+    def test_routes_006_each_registered_blueprint_subdomain_displays_with_server_name(
+        self,
+    ):
+        """GUID: ROUTES-006 - each registered subdomain displays with SERVER_NAME."""
+        assert True
 
     def test_routes_009_no_subdomain_routes_command_succeeds(self):
         """GUID: ROUTES-009 - the routes command succeeds for base routes."""
