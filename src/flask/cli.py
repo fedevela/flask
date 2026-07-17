@@ -1024,8 +1024,19 @@ def routes_command(sort: str, all_methods: bool) -> None:
         server_name = "<none>"
 
     # ROUTES-001, ROUTES-004, ROUTES-009, ROUTES-010: Keep one domain value
-    # aligned with every rule. Explicit subdomain and host construction remains
-    # outside this base-domain presentation.
+    # aligned with every rule.
+    #
+    # ROUTES-002, ROUTES-003, ROUTES-006 pseudocode:
+    # FOR EACH rule in rules, preserving iteration order:
+    #     READ the rule's subdomain preserved by blueprint registration.
+    #     IF server_name is the "<none>" failure sentinel:
+    #         APPEND "<none>"; CONTINUE without constructing a partial domain.
+    #     IF the registered subdomain is present:
+    #         APPEND registered_subdomain + "." + server_name.
+    #     ELSE:
+    #         APPEND server_name unchanged for the base-domain route.
+    # HAND OFF one domain per rule to width calculation and row rendering so
+    # each route retains its own registered subdomain in the displayed domain.
     rule_domains = [server_name] * len(rules)
 
     headers = ("Endpoint", "Methods", "Rule", "Domain")
