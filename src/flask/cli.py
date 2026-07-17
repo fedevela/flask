@@ -1025,6 +1025,17 @@ def routes_command(sort: str, all_methods: bool) -> None:
 
     # ROUTES-001, ROUTES-002, ROUTES-003, ROUTES-004, ROUTES-006, ROUTES-009,
     # ROUTES-010: Keep one complete displayed domain aligned with every rule.
+    #
+    # ROUTES-005 pseudocode:
+    # FOR EACH rule in rules, preserving iteration order:
+    #     READ the host explicitly stored on the rule.
+    #     IF an explicit route host is present:
+    #         SELECT that host unchanged as the displayed domain.
+    #         DO NOT read an incoming request host or replace it with deployment
+    #         configuration; the rule remains the source of truth outside a request.
+    #     ELSE:
+    #         CONTINUE through the existing subdomain/server-name domain flow.
+    # HAND OFF one selected domain per rule to width calculation and row rendering.
     rule_domains: list[str] = [
         f"{rule.subdomain}.{server_name}"
         if rule.subdomain and server_name != "<none>"
