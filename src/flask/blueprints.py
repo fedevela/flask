@@ -371,6 +371,22 @@ class Blueprint(Scaffold):
                 self.cli.name = cli_resolved_group
                 app.cli.add_command(self.cli)
 
+        # BPN-003 verification:
+        # test_BPN_003_dot_free_nested_names_when_composed_preserve_dot_separated_semantics
+        # test_BPN_003_multiple_dot_free_names_when_observed_keep_dots_as_nesting_boundaries
+        # INPUT: Consume the inherited ancestor ``name_prefix``, this
+        # blueprint's dot-free ``self.name``, and each nested blueprint.
+        # LOOP: For every nested blueprint, retain the inherited prefix in
+        # order, append ``self.name``, then append exactly one dot separator.
+        # DECISION: Treat that appended dot only as the boundary between this
+        # blueprint and its child; do not reinterpret dot-free name content.
+        # TRANSITION: Pass the composed prefix to the child's registration;
+        # recursive registration repeats the same composition for each level.
+        # OUTPUT: Downstream name construction observes the ordered,
+        # dot-separated ancestor path, with every dot identifying one existing
+        # nesting boundary.
+        # FAILURE: Introduce no new syntax or validation path; propagate the
+        # existing nested-registration failure from the child unchanged.
         for blueprint, bp_options in self._blueprints:
             url_prefix = options.get("url_prefix", "")
             if "url_prefix" in bp_options:
