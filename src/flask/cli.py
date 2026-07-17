@@ -1045,9 +1045,13 @@ def routes_command(sort: str, all_methods: bool) -> None:
     # - Width calculation and row rendering depend only on rule_domains, keeping
     #   host selection upstream of the shared table-layout contract.
     rule_domains: list[str] = [
-        f"{rule.subdomain}.{server_name}"
-        if rule.subdomain and server_name != "<none>"
-        else server_name
+        rule.host
+        if rule.host is not None
+        else (
+            f"{rule.subdomain}.{server_name}"
+            if rule.subdomain and server_name != "<none>"
+            else server_name
+        )
         for rule in rules
     ]
 

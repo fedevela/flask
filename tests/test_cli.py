@@ -556,13 +556,29 @@ class TestRoutes:
 
     def test_routes_005_routes_outside_request_displays_explicit_route_host(self):
         """GUID: ROUTES-005 - outside a request, display the explicit host."""
-        assert True
+        app = Flask(__name__, static_folder=None, host_matching=True)
+        app.add_url_rule("/", endpoint="index", host="route.example")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "route.example"
 
     def test_routes_005_routes_with_differing_external_host_keeps_explicit_route_host(
         self,
     ):
         """GUID: ROUTES-005 - request or deployment hosts do not replace it."""
-        assert True
+        app = Flask(__name__, static_folder=None, host_matching=True)
+        app.config["SERVER_NAME"] = "deployment.example"
+        app.add_url_rule("/", endpoint="index", host="route.example")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        with app.test_request_context(base_url="http://request.example/"):
+            result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "route.example"
 
     def test_routes_006_each_registered_blueprint_subdomain_displays_with_server_name(
         self,
