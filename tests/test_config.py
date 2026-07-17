@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import textwrap
@@ -177,24 +178,70 @@ def test_CFM_006_binary_loader_mapping_matches_text_loader_key_value_semantics(
     }
 
 
-def test_CFM_007_unopenable_file_with_omitted_mode_preserves_established_failure():
+def test_CFM_007_unopenable_file_with_omitted_mode_preserves_established_failure(
+    tmp_path,
+):
     """GUID: CFM-007; an open failure keeps established behavior in text mode."""
-    assert True
+    config = flask.Config(str(tmp_path))
+
+    with pytest.raises(OSError) as error:
+        config.from_file("missing.cfg", lambda file: {})
+
+    assert error.value.errno == errno.ENOENT
+    assert error.value.strerror == (
+        "Unable to load configuration file (No such file or directory)"
+    )
+    assert error.value.filename == str(tmp_path / "missing.cfg")
 
 
-def test_CFM_007_unopenable_file_with_binary_mode_preserves_established_failure():
+def test_CFM_007_unopenable_file_with_binary_mode_preserves_established_failure(
+    tmp_path,
+):
     """GUID: CFM-007; an open failure keeps established behavior in binary mode."""
-    assert True
+    config = flask.Config(str(tmp_path))
+
+    with pytest.raises(OSError) as error:
+        config.from_file("missing.cfg", lambda file: {}, mode="b")
+
+    assert error.value.errno == errno.ENOENT
+    assert error.value.strerror == (
+        "Unable to load configuration file (No such file or directory)"
+    )
+    assert error.value.filename == str(tmp_path / "missing.cfg")
 
 
-def test_CFM_007_loader_error_with_omitted_mode_preserves_established_failure():
+def test_CFM_007_loader_error_with_omitted_mode_preserves_established_failure(
+    tmp_path,
+):
     """GUID: CFM-007; a loader failure keeps established behavior in text mode."""
-    assert True
+    config_file = tmp_path / "config.cfg"
+    config_file.write_text("content")
+    config = flask.Config(str(tmp_path))
+    loader_error = ValueError("loader failed")
+
+    def load(file):
+        raise loader_error
+
+    with pytest.raises(ValueError) as error:
+        config.from_file("config.cfg", load)
+
+    assert error.value is loader_error
 
 
-def test_CFM_007_loader_error_with_binary_mode_preserves_established_failure():
+def test_CFM_007_loader_error_with_binary_mode_preserves_established_failure(tmp_path):
     """GUID: CFM-007; a loader failure keeps established behavior in binary mode."""
-    assert True
+    config_file = tmp_path / "config.cfg"
+    config_file.write_bytes(b"content")
+    config = flask.Config(str(tmp_path))
+    loader_error = ValueError("loader failed")
+
+    def load(file):
+        raise loader_error
+
+    with pytest.raises(ValueError) as error:
+        config.from_file("config.cfg", load, mode="b")
+
+    assert error.value is loader_error
 
 
 def test_from_prefixed_env(monkeypatch):
