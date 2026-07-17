@@ -85,33 +85,6 @@ class BlueprintSetupState:
         to the application.  The endpoint is automatically prefixed with the
         blueprint's name.
         """
-        # BPN-005 routing boundary: this setup-state adapter owns resolution of
-        # the blueprint's existing route configuration and the single handoff
-        # to ``Flask.add_url_rule``. The application router remains downstream;
-        # neither layer may reinterpret an already accepted dot-free blueprint
-        # name or introduce a second blueprint-name validation boundary.
-        # BPN-005 verification:
-        # test_BPN_005_registered_dot_free_blueprint_route_when_requested_resolves_unchanged
-        # INPUT: Receive a route deferred by a valid dot-free blueprint and
-        # the setup state containing its existing URL prefix, subdomain, URL
-        # defaults, and registration name prefix.
-        # DECISION: IF a URL prefix exists, combine it with the local rule by
-        # the existing empty-rule or non-empty-rule branch; otherwise preserve
-        # the local rule. Resolve the endpoint from the view only when none was
-        # supplied, and merge rule defaults only when present.
-        # HANDOFF: Register the resulting rule, qualified endpoint, view,
-        # defaults, and options through the existing application-rule handoff.
-        # TRANSITION: The application router retains that rule until a request
-        # matches its URL and subdomain conditions, then selects the same
-        # qualified endpoint and view function.
-        # OUTPUT: Return the view's existing response for the matching request
-        # with unchanged blueprint endpoint identity and route configuration.
-        # FAILURE: Propagate the existing rule-registration, URL-matching, or
-        # view-dispatch failure; add no failure based on the accepted name.
-        # BPN-004 architecture contract: this setup-state adapter owns only
-        # qualified endpoint composition and the handoff to ``Flask``. Local
-        # endpoint acceptance and rejection belong upstream to
-        # ``Blueprint.add_url_rule`` and must not be redefined at this seam.
         if self.url_prefix is not None:
             if rule:
                 rule = "/".join((self.url_prefix.rstrip("/"), rule.lstrip("/")))
@@ -188,14 +161,6 @@ class Blueprint(Scaffold):
     warn_on_modifications = False
     _got_registered_once = False
 
-    # BPN-002 architecture contract:
-    # ``Blueprint`` owns acceptance and storage of the blueprint name.
-    # ``Flask.register_blueprint`` and nested-blueprint registration delegate
-    # to ``Blueprint.register``; they consume ``self.name`` without defining a
-    # second name-syntax boundary. ``BlueprintSetupState`` is the downstream
-    # integration seam for endpoint names derived from that stored value.
-    # Consequently, accepted dot-free characters remain opaque to consumers.
-
     #: Blueprint local JSON encoder class to use. Set to ``None`` to use
     #: the app's :class:`~flask.Flask.json_encoder`.
     json_encoder = None
@@ -216,16 +181,6 @@ class Blueprint(Scaffold):
         root_path: t.Optional[str] = None,
         cli_group: t.Optional[str] = _sentinel,  # type: ignore
     ):
-        # BPN-002 verification:
-        # test_BPN_002_dot_free_name_when_established_remains_valid
-        # INPUT: Receive a blueprint ``name`` that was valid before dot
-        # validation.
-        # DECISION: IF ``name`` contains a dot, follow the BPN-001 failure path;
-        # ELSE apply no new character restriction or name-validation error.
-        # TRANSITION: Initialize the inherited blueprint state, then store the
-        # original dot-free ``name`` unchanged in ``self.name``.
-        # OUTPUT: Return the established blueprint with its accepted name.
-        # BPN-001: Dots are reserved for nested blueprint names.
         if "." in name:
             raise ValueError("'name' may not contain a dot '.' character.")
 
@@ -247,15 +202,6 @@ class Blueprint(Scaffold):
         self.url_values_defaults = url_defaults
         self.cli_group = cli_group
 
-        # BPN-003 architecture contract:
-        # ``Blueprint`` owns each parent-child registration edge in this
-        # private collection. ``Blueprint.register`` is the sole composition
-        # seam: it passes the ancestor path toward the child through the
-        # internal ``name_prefix`` option, and ``BlueprintSetupState`` consumes
-        # that path for derived endpoint names. Dependency therefore flows
-        # parent registration -> child registration -> setup-state consumers;
-        # neither the child name nor ``Flask.register_blueprint`` owns nesting
-        # syntax or introduces another separator boundary.
         self._blueprints: t.List[t.Tuple["Blueprint", dict]] = []
 
     def _is_setup_finished(self) -> bool:
@@ -323,39 +269,6 @@ class Blueprint(Scaffold):
         :param first_registration: Whether this is the first time this
             blueprint has been registered on the application.
         """
-        # BPN-005 registration boundary: ``Blueprint.register`` owns the
-        # application-registry update and the propagation of existing
-        # registration options into ``BlueprintSetupState``. Constructor-level
-        # name acceptance is upstream; registration and its deferred consumers
-        # depend on that accepted dot-free name as an opaque stored value.
-        # BPN-005 verification:
-        # test_BPN_005_dot_free_blueprint_with_existing_configuration_when_registered_succeeds_unchanged
-        # INPUT: Receive a blueprint whose explicit name is dot-free, the
-        # target application, and its existing registration configuration.
-        # DECISION: IF the name is already registered, require the existing
-        # blueprint identity as before; ELSE store this blueprint and mark its
-        # first registration. Do not revalidate or transform the valid name.
-        # TRANSITION: Create setup state from the unchanged options; register
-        # static and deferred rules; merge first-registration callbacks and
-        # handlers; resolve CLI configuration; then register nested blueprints
-        # through the existing sequence.
-        # HANDOFF: Each deferred route receives that setup state and follows
-        # ``BlueprintSetupState.add_url_rule`` with the preserved configuration.
-        # OUTPUT: Complete registration with the same blueprint key, endpoint
-        # prefixes, rules, callbacks, handlers, CLI commands, and nested flow.
-        # FAILURE: Preserve existing collision and downstream setup failures;
-        # introduce no registration failure for an accepted dot-free name.
-        # BPN-002 verification:
-        # test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior
-        # INPUT: Consume the unchanged, previously accepted ``self.name``.
-        # DECISION: Follow the existing first-registration or same-name path;
-        # do not branch on any non-dot character in the name.
-        # HANDOFF: Use ``self.name`` through the existing blueprint key,
-        # endpoint-prefix, callback-scope, CLI-group, and nested-name flows.
-        # OUTPUT: Preserve the identifiers and behavior those flows already
-        # derive from the accepted name.
-        # FAILURE: Propagate only their existing collision or setup failures;
-        # introduce no new blueprint-name validation failure during use.
         first_registration = False
 
         if self.name in app.blueprints:
@@ -430,22 +343,6 @@ class Blueprint(Scaffold):
                 self.cli.name = cli_resolved_group
                 app.cli.add_command(self.cli)
 
-        # BPN-003 verification:
-        # test_BPN_003_dot_free_nested_names_when_composed_preserve_dot_separated_semantics
-        # test_BPN_003_multiple_dot_free_names_when_observed_keep_dots_as_nesting_boundaries
-        # INPUT: Consume the inherited ancestor ``name_prefix``, this
-        # blueprint's dot-free ``self.name``, and each nested blueprint.
-        # LOOP: For every nested blueprint, retain the inherited prefix in
-        # order, append ``self.name``, then append exactly one dot separator.
-        # DECISION: Treat that appended dot only as the boundary between this
-        # blueprint and its child; do not reinterpret dot-free name content.
-        # TRANSITION: Pass the composed prefix to the child's registration;
-        # recursive registration repeats the same composition for each level.
-        # OUTPUT: Downstream name construction observes the ordered,
-        # dot-separated ancestor path, with every dot identifying one existing
-        # nesting boundary.
-        # FAILURE: Introduce no new syntax or validation path; propagate the
-        # existing nested-registration failure from the child unchanged.
         for blueprint, bp_options in self._blueprints:
             url_prefix = options.get("url_prefix", "")
             if "url_prefix" in bp_options:
@@ -467,29 +364,6 @@ class Blueprint(Scaffold):
         """Like :meth:`Flask.add_url_rule` but for a blueprint.  The endpoint for
         the :func:`url_for` function is prefixed with the name of the blueprint.
         """
-        # BPN-004 ownership boundary: endpoint-name validation remains at this
-        # declaration seam, independently of blueprint-name validation in the
-        # constructor. Accepted declarations flow one way through the deferred
-        # callback to ``BlueprintSetupState.add_url_rule``; that adapter must
-        # consume, rather than reinterpret, this validation contract.
-        # BPN-004 verification:
-        # test_BPN_004_dotted_endpoint_when_declared_for_blueprint_remains_rejected
-        # test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepted
-        # INPUT: Receive the declared endpoint, its view function, and a
-        # blueprint whose name has already passed blueprint-name validation.
-        # DECISION: IF an explicit endpoint is present, apply the existing
-        # endpoint dot check unchanged; independently, IF the view function
-        # supplies a name, apply the existing view-function-name dot check
-        # unchanged.
-        # FAILURE: On either existing dotted-name condition, stop and propagate
-        # that condition's existing endpoint-validation assertion unchanged.
-        # TRANSITION: Otherwise, preserve the accepted endpoint inputs and
-        # defer the same URL-rule registration callback as before.
-        # HANDOFF: During blueprint registration, let setup state prefix the
-        # accepted local endpoint with the already-valid blueprint name.
-        # OUTPUT: Dotted endpoint names remain rejected, while endpoint names
-        # accepted by the existing checks continue through normal registration;
-        # blueprint-name validation neither relaxes nor strengthens either path.
         if endpoint:
             assert "." not in endpoint, "Blueprint endpoints should not contain dots"
         if view_func and hasattr(view_func, "__name__"):
