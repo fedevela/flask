@@ -404,12 +404,30 @@ def test_empty_url_defaults(app, client):
 
 def test_BPN_004_dotted_endpoint_when_declared_for_blueprint_remains_rejected():
     """GUID: BPN-004 - Preserve rejection by existing endpoint validation."""
-    assert True
+    blueprint = flask.Blueprint("valid_blueprint", __name__)
+
+    with pytest.raises(
+        AssertionError, match="Blueprint endpoints should not contain dots"
+    ):
+
+        @blueprint.route("/rejected", endpoint="invalid.endpoint")
+        def rejected():
+            return "rejected"
 
 
-def test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepted():
+def test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepted(
+    app, client
+):
     """GUID: BPN-004 - Preserve acceptance by existing endpoint validation."""
-    assert True
+    blueprint = flask.Blueprint("valid_blueprint", __name__)
+
+    @blueprint.route("/accepted", endpoint="valid_endpoint")
+    def accepted():
+        return flask.request.endpoint
+
+    app.register_blueprint(blueprint)
+
+    assert client.get("/accepted").data == b"valid_blueprint.valid_endpoint"
 
 
 def test_route_decorator_custom_endpoint(app, client):
