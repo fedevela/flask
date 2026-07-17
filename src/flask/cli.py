@@ -1001,25 +1001,6 @@ def shell_command() -> None:
 def routes_command(sort: str, all_methods: bool) -> None:
     """Show all registered routes with endpoints and methods."""
 
-    # ROUTES-007, ROUTES-008, ROUTES-011 architecture boundary:
-    # - The URL map owns registered Rule identity, routing metadata, and match order;
-    #   routes_command receives only a read-only snapshot for presentation.
-    # - The selected sort owns the snapshot order before display projection. The
-    #   projected rows depend on that ordered snapshot and cannot feed values or
-    #   ordering back into the routing layer.
-    # - Each Rule remains the row identity at the rendering seam, keeping endpoint,
-    #   methods, rule text, and domain in one representation per Rule.
-    # - Routing, dispatch, and blueprint registration remain upstream dependencies;
-    #   neither table preparation nor Click output is an integration path to them.
-    # ROUTES-011 pseudocode -- read-only routing boundary:
-    # INPUT the application's already-registered URL map.
-    # SNAPSHOT its rules for display; DO NOT add, remove, or mutate a rule, endpoint,
-    # blueprint registration, or URL-map ordering state.
-    # DO NOT bind or match the map and DO NOT dispatch a request while deriving or
-    # rendering domain information.
-    # IF display preparation or output fails, PROPAGATE the command failure without
-    # changing registration, matching, or dispatch state.
-    # OUTPUT text only; HAND OFF no display-derived value to the routing runtime.
     rules = list(current_app.url_map.iter_rules())
     if not rules:
         click.echo("No routes were registered.")
@@ -1027,54 +1008,16 @@ def routes_command(sort: str, all_methods: bool) -> None:
 
     ignored_methods = set(() if all_methods else ("HEAD", "OPTIONS"))
 
-    # ROUTES-008 pseudocode -- preserve the selected existing ordering:
-    # INPUT the rule snapshot and the command's selected sort mode.
-    # IF mode is endpoint or rule, ORDER by that existing attribute key.
-    # ELSE IF mode is methods, ORDER by the existing sorted-methods key.
-    # ELSE mode is match, RETAIN URL-map iteration order unchanged.
-    # DERIVE domain values only after ordering and never use domain as a sort key.
-    # HAND OFF this same ordered sequence to the display-row projection.
     if sort in ("endpoint", "rule"):
         rules = sorted(rules, key=attrgetter(sort))
     elif sort == "methods":
         rules = sorted(rules, key=lambda rule: sorted(rule.methods))  # type: ignore
-
-    # ROUTES-007 pseudocode -- one accurate row projection per registered rule:
-    # FOR EACH rule in the ordered snapshot, exactly once:
-    #     READ endpoint and rule text directly from that same registered rule.
-    #     DERIVE methods from that rule's methods, removing only the methods excluded
-    #     by the existing all-methods option, then sort and join them as before.
-    #     DERIVE exactly one domain value for that same rule.
-    # KEEP the rule, methods, and domain together in a single display row.
-    # FOR EACH row, EMIT exactly one representation containing that rule's endpoint,
-    # derived methods, unchanged rule text, and derived domain.
 
     server_name = current_app.config.get("SERVER_NAME")
 
     if not isinstance(server_name, str) or not server_name.strip():
         server_name = "<none>"
 
-    # ROUTES-001, ROUTES-002, ROUTES-003, ROUTES-004, ROUTES-006, ROUTES-009,
-    # ROUTES-010: Keep one complete displayed domain aligned with every rule.
-    #
-    # ROUTES-005 pseudocode:
-    # FOR EACH rule in rules, preserving iteration order:
-    #     READ the host explicitly stored on the rule.
-    #     IF an explicit route host is present:
-    #         SELECT that host unchanged as the displayed domain.
-    #         DO NOT read an incoming request host or replace it with deployment
-    #         configuration; the rule remains the source of truth outside a request.
-    #     ELSE:
-    #         CONTINUE through the existing subdomain/server-name domain flow.
-    # HAND OFF one selected domain per rule to its display row.
-    #
-    # ROUTES-005 architecture boundary:
-    # - The URL map owns the explicit host metadata exposed by each Rule.
-    # - This command owns the display-only row projection, where
-    #   Rule.host is the explicit-host input and the existing subdomain/server
-    #   name projection is the fallback; request context is outside this seam.
-    # - Width calculation and row rendering depend only on projected rows, keeping
-    #   host selection upstream of the shared table-layout contract.
     rows = [
         (
             rule,
@@ -1090,7 +1033,16 @@ def routes_command(sort: str, all_methods: bool) -> None:
         for rule in rules
     ]
 
-    headers = ("Endpoint", "Methods", "Rule", "Domain")
+    if current_app.url_map.host_matching:
+        domain_header = "Host"
+    elif any(rule.subdomain for rule in rules):
+        # Values are complete domains, while the route-specific part comes from
+        # the rule's configured subdomain.
+        domain_header = "Domain/Subdomain"
+    else:
+        domain_header = "Domain"
+
+    headers = ("Endpoint", "Methods", "Rule", domain_header)
     widths = (
         max(len(rule.endpoint) for rule, _, _ in rows),
         max(len(methods) for _, methods, _ in rows),
