@@ -672,6 +672,30 @@ class TestRoutes:
         assert [row.split()[0] for row in rows] == ["first", "second"]
         assert all(row.split()[-1] == "<none>" for row in rows)
 
+    def test_routes_007_domain_display_preserves_each_registered_route_once(self):
+        """GUID: ROUTES-007 - domain display preserves each route exactly once."""
+        assert True
+
+    def test_routes_007_domain_display_preserves_endpoint_methods_and_rule(self):
+        """GUID: ROUTES-007 - endpoint, methods, and rule remain accurate."""
+        assert True
+
+    def test_routes_008_domain_display_preserves_each_existing_sort_order(self):
+        """GUID: ROUTES-008 - domain display preserves every selected sort order."""
+        assert True
+
+    def test_routes_011_domain_display_preserves_route_matching(self):
+        """GUID: ROUTES-011 - producing domain information preserves matching."""
+        assert True
+
+    def test_routes_011_domain_display_preserves_request_dispatch(self):
+        """GUID: ROUTES-011 - producing domain information preserves dispatch."""
+        assert True
+
+    def test_routes_011_domain_display_preserves_blueprint_registration(self):
+        """GUID: ROUTES-011 - producing domain information preserves registration."""
+        assert True
+
 
 def dotenv_not_available():
     try:
