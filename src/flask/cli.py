@@ -1037,7 +1037,13 @@ def routes_command(sort: str, all_methods: bool) -> None:
     #         APPEND server_name unchanged for the base-domain route.
     # HAND OFF one domain per rule to width calculation and row rendering so
     # each route retains its own registered subdomain in the displayed domain.
-    rule_domains = [server_name] * len(rules)
+    #
+    # ROUTES-002, ROUTES-003, ROUTES-006 architecture boundary:
+    # - The URL map remains the owner of registration data on each Rule.
+    # - This command owns the display-only projection from Rule.subdomain and
+    #   SERVER_NAME to one string per rule; blueprint registration stays
+    #   upstream and table layout stays downstream of this list contract.
+    rule_domains: list[str] = [server_name] * len(rules)
 
     headers = ("Endpoint", "Methods", "Rule", "Domain")
     widths = (
