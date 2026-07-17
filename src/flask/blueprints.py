@@ -85,6 +85,24 @@ class BlueprintSetupState:
         to the application.  The endpoint is automatically prefixed with the
         blueprint's name.
         """
+        # BPN-005 verification:
+        # test_BPN_005_registered_dot_free_blueprint_route_when_requested_resolves_unchanged
+        # INPUT: Receive a route deferred by a valid dot-free blueprint and
+        # the setup state containing its existing URL prefix, subdomain, URL
+        # defaults, and registration name prefix.
+        # DECISION: IF a URL prefix exists, combine it with the local rule by
+        # the existing empty-rule or non-empty-rule branch; otherwise preserve
+        # the local rule. Resolve the endpoint from the view only when none was
+        # supplied, and merge rule defaults only when present.
+        # HANDOFF: Register the resulting rule, qualified endpoint, view,
+        # defaults, and options through the existing application-rule handoff.
+        # TRANSITION: The application router retains that rule until a request
+        # matches its URL and subdomain conditions, then selects the same
+        # qualified endpoint and view function.
+        # OUTPUT: Return the view's existing response for the matching request
+        # with unchanged blueprint endpoint identity and route configuration.
+        # FAILURE: Propagate the existing rule-registration, URL-matching, or
+        # view-dispatch failure; add no failure based on the accepted name.
         # BPN-004 architecture contract: this setup-state adapter owns only
         # qualified endpoint composition and the handoff to ``Flask``. Local
         # endpoint acceptance and rejection belong upstream to
@@ -300,6 +318,23 @@ class Blueprint(Scaffold):
         :param first_registration: Whether this is the first time this
             blueprint has been registered on the application.
         """
+        # BPN-005 verification:
+        # test_BPN_005_dot_free_blueprint_with_existing_configuration_when_registered_succeeds_unchanged
+        # INPUT: Receive a blueprint whose explicit name is dot-free, the
+        # target application, and its existing registration configuration.
+        # DECISION: IF the name is already registered, require the existing
+        # blueprint identity as before; ELSE store this blueprint and mark its
+        # first registration. Do not revalidate or transform the valid name.
+        # TRANSITION: Create setup state from the unchanged options; register
+        # static and deferred rules; merge first-registration callbacks and
+        # handlers; resolve CLI configuration; then register nested blueprints
+        # through the existing sequence.
+        # HANDOFF: Each deferred route receives that setup state and follows
+        # ``BlueprintSetupState.add_url_rule`` with the preserved configuration.
+        # OUTPUT: Complete registration with the same blueprint key, endpoint
+        # prefixes, rules, callbacks, handlers, CLI commands, and nested flow.
+        # FAILURE: Preserve existing collision and downstream setup failures;
+        # introduce no registration failure for an accepted dot-free name.
         # BPN-002 verification:
         # test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior
         # INPUT: Consume the unchanged, previously accepted ``self.name``.
