@@ -128,14 +128,53 @@ def test_CFM_004_from_file_resolves_relative_path_under_root_in_each_mode(
     assert config["VALUE"] == content
 
 
-def test_CFM_005_relative_toml_tomllib_binary_load_applies_mapping_without_type_error():
+def test_CFM_005_relative_toml_tomllib_binary_load_applies_mapping_without_type_error(
+    tmp_path,
+):
     """GUID: CFM-005; binary TOML loading populates config without TypeError."""
-    assert True
+    tomllib = pytest.importorskip("tomllib")
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    toml_file = config_dir / "settings.toml"
+    toml_file.write_bytes(b'TITLE = "binary TOML"\nCOUNT = 3\n')
+    config = flask.Config(str(tmp_path))
+
+    assert config.from_file("config/settings.toml", tomllib.load, mode="b")
+    assert config["TITLE"] == "binary TOML"
+    assert config["COUNT"] == 3
 
 
-def test_CFM_006_binary_loader_mapping_matches_text_loader_key_value_semantics():
+def test_CFM_006_binary_loader_mapping_matches_text_loader_key_value_semantics(
+    tmp_path,
+):
     """GUID: CFM-006; binary and text loader mappings use identical semantics."""
-    assert True
+    text_file = tmp_path / "text.cfg"
+    binary_file = tmp_path / "binary.cfg"
+    text_file.write_text("content")
+    binary_file.write_bytes(b"content")
+    loaded_mapping = {
+        "UPPER": "value",
+        "NESTED": {"lower": True},
+        "lower": "ignored",
+        "Mixed": "ignored",
+    }
+    text_config = flask.Config(str(tmp_path))
+    binary_config = flask.Config(str(tmp_path))
+
+    def text_load(file):
+        assert isinstance(file.read(), str)
+        return loaded_mapping
+
+    def binary_load(file):
+        assert isinstance(file.read(), bytes)
+        return loaded_mapping
+
+    assert text_config.from_file("text.cfg", text_load)
+    assert binary_config.from_file("binary.cfg", binary_load, mode="b")
+    assert text_config == binary_config == {
+        "UPPER": "value",
+        "NESTED": {"lower": True},
+    }
 
 
 def test_from_prefixed_env(monkeypatch):

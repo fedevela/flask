@@ -302,7 +302,7 @@ class Config(dict):
 
         try:
             with open(filename, f"r{mode}") as f:
-                obj = load(f)
+                mapping = load(f)
         except OSError as e:
             if silent and e.errno in (errno.ENOENT, errno.EISDIR):
                 return False
@@ -310,7 +310,7 @@ class Config(dict):
             e.strerror = f"Unable to load configuration file ({e.strerror})"
             raise
 
-        return self.from_mapping(obj)
+        return self.from_mapping(mapping)
 
     def from_mapping(
         self, mapping: t.Optional[t.Mapping[str, t.Any]] = None, **kwargs: t.Any
