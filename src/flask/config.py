@@ -229,10 +229,13 @@ class Config(dict):
             if key.isupper():
                 self[key] = getattr(obj, key)
 
-    # Architecture contract (CFM-001, CFM-002, CFM-003, CFM-004):
-    # Config.from_file owns the root-relative path-to-stream boundary. Its existing
-    # loader callable is the stream-consumer seam, and from_mapping is the sole
-    # downstream integration seam; neither dependency owns path or mode selection.
+    # Architecture contract (CFM-001 through CFM-006):
+    # Config.from_file owns the root-relative path and stream-mode boundary. The
+    # injected loader owns consumption of that stream, including binary TOML
+    # parsing (CFM-005), and returns a format-neutral mapping. Config.from_mapping
+    # remains the sole owner of key filtering and value application (CFM-006).
+    # Dependencies point from from_file to these two seams; neither seam owns path
+    # resolution or mode selection.
     def from_file(
         self,
         filename: str,
