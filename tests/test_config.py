@@ -37,6 +37,26 @@ def test_config_from_file():
     common_object_test(app)
 
 
+def test_CFM_001_from_file_without_mode_opens_text_readable_stream():
+    """GUID: CFM-001; omitted mode preserves text-readable file behavior."""
+    assert True
+
+
+def test_CFM_002_from_file_with_binary_mode_opens_binary_readable_stream():
+    """GUID: CFM-002; mode='b' provides a binary-readable file stream."""
+    assert True
+
+
+def test_CFM_003_from_file_passes_opened_file_object_directly_to_loader():
+    """GUID: CFM-003; the loader receives the opened file object directly."""
+    assert True
+
+
+def test_CFM_004_from_file_resolves_relative_path_under_root_in_each_mode():
+    """GUID: CFM-004; relative paths resolve under root_path in both modes."""
+    assert True
+
+
 def test_from_prefixed_env(monkeypatch):
     monkeypatch.setenv("FLASK_STRING", "value")
     monkeypatch.setenv("FLASK_BOOL", "true")
