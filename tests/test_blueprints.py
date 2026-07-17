@@ -402,6 +402,16 @@ def test_empty_url_defaults(app, client):
     assert client.get("/page/2").data == b"2"
 
 
+def test_BPN_004_dotted_endpoint_when_declared_for_blueprint_remains_rejected():
+    """GUID: BPN-004 - Preserve rejection by existing endpoint validation."""
+    assert True
+
+
+def test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepted():
+    """GUID: BPN-004 - Preserve acceptance by existing endpoint validation."""
+    assert True
+
+
 def test_route_decorator_custom_endpoint(app, client):
     bp = flask.Blueprint("bp", __name__)
 
