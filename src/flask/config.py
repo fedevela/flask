@@ -298,6 +298,20 @@ class Config(dict):
         #            mapping, hand that mapping to the same from_mapping step.
         #   Apply the established key filtering and value preservation there,
         #       independent of the stream mode, and return its result.
+        #
+        # Pseudocode contract for CFM-007:
+        #   FOR each supported selection (mode omitted, mode equals "b"):
+        #       Attempt to open the resolved file using that selection.
+        #       IF opening raises OSError:
+        #           Apply the established silent/missing-file decision above.
+        #           Otherwise add the established configuration-load context
+        #               to that same error and re-raise it.
+        #       ELSE invoke load once with the opened file object.
+        #       IF load raises OSError, apply that same established OSError
+        #           decision and re-raise path; do not substitute a new error.
+        #       IF load raises any other exception, allow that exception to
+        #           propagate unchanged; do not translate, conceal, or retry it.
+        #       On either failure path, do not hand a mapping to from_mapping.
         filename = os.path.join(self.root_path, filename)
 
         try:
