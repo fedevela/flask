@@ -1005,11 +1005,10 @@ def routes_command(sort: str, all_methods: bool) -> None:
     # - The URL map owns registered Rule identity, routing metadata, and match order;
     #   routes_command receives only a read-only snapshot for presentation.
     # - The selected sort owns the snapshot order before display projection. The
-    #   rule_methods and rule_domains columns depend on that ordered snapshot and
-    #   cannot feed values or ordering back into the routing layer.
-    # - Each Rule remains the row identity at the rendering seam. Parallel display
-    #   columns must stay index-aligned with rules so endpoint, methods, rule text,
-    #   and domain cross the table-layout boundary as one representation per Rule.
+    #   projected rows depend on that ordered snapshot and cannot feed values or
+    #   ordering back into the routing layer.
+    # - Each Rule remains the row identity at the rendering seam, keeping endpoint,
+    #   methods, rule text, and domain in one representation per Rule.
     # - Routing, dispatch, and blueprint registration remain upstream dependencies;
     #   neither table preparation nor Click output is an integration path to them.
     # ROUTES-011 pseudocode -- read-only routing boundary:
@@ -1034,7 +1033,7 @@ def routes_command(sort: str, all_methods: bool) -> None:
     # ELSE IF mode is methods, ORDER by the existing sorted-methods key.
     # ELSE mode is match, RETAIN URL-map iteration order unchanged.
     # DERIVE domain values only after ordering and never use domain as a sort key.
-    # HAND OFF this same ordered sequence to every parallel display projection.
+    # HAND OFF this same ordered sequence to the display-row projection.
     if sort in ("endpoint", "rule"):
         rules = sorted(rules, key=attrgetter(sort))
     elif sort == "methods":
@@ -1046,13 +1045,9 @@ def routes_command(sort: str, all_methods: bool) -> None:
     #     DERIVE methods from that rule's methods, removing only the methods excluded
     #     by the existing all-methods option, then sort and join them as before.
     #     DERIVE exactly one domain value for that same rule.
-    # KEEP the rule, methods, and domain sequences index-aligned and equal in length.
-    # FOR EACH aligned tuple, EMIT exactly one row containing that rule's endpoint,
+    # KEEP the rule, methods, and domain together in a single display row.
+    # FOR EACH row, EMIT exactly one representation containing that rule's endpoint,
     # derived methods, unchanged rule text, and derived domain.
-    rule_methods = [
-        ", ".join(sorted(rule.methods - ignored_methods))  # type: ignore
-        for rule in rules
-    ]
 
     server_name = current_app.config.get("SERVER_NAME")
 
@@ -1071,32 +1066,36 @@ def routes_command(sort: str, all_methods: bool) -> None:
     #         configuration; the rule remains the source of truth outside a request.
     #     ELSE:
     #         CONTINUE through the existing subdomain/server-name domain flow.
-    # HAND OFF one selected domain per rule to width calculation and row rendering.
+    # HAND OFF one selected domain per rule to its display row.
     #
     # ROUTES-005 architecture boundary:
     # - The URL map owns the explicit host metadata exposed by each Rule.
-    # - This command owns the display-only projection into rule_domains, where
+    # - This command owns the display-only row projection, where
     #   Rule.host is the explicit-host input and the existing subdomain/server
     #   name projection is the fallback; request context is outside this seam.
-    # - Width calculation and row rendering depend only on rule_domains, keeping
+    # - Width calculation and row rendering depend only on projected rows, keeping
     #   host selection upstream of the shared table-layout contract.
-    rule_domains: list[str] = [
-        rule.host
-        if rule.host is not None
-        else (
-            f"{rule.subdomain}.{server_name}"
-            if rule.subdomain and server_name != "<none>"
-            else server_name
+    rows = [
+        (
+            rule,
+            ", ".join(sorted(rule.methods - ignored_methods)),  # type: ignore
+            rule.host
+            if rule.host is not None
+            else (
+                f"{rule.subdomain}.{server_name}"
+                if rule.subdomain and server_name != "<none>"
+                else server_name
+            ),
         )
         for rule in rules
     ]
 
     headers = ("Endpoint", "Methods", "Rule", "Domain")
     widths = (
-        max(len(rule.endpoint) for rule in rules),
-        max(len(methods) for methods in rule_methods),
-        max(len(rule.rule) for rule in rules),
-        max(len(domain) for domain in rule_domains),
+        max(len(rule.endpoint) for rule, _, _ in rows),
+        max(len(methods) for _, methods, _ in rows),
+        max(len(rule.rule) for rule, _, _ in rows),
+        max(len(domain) for _, _, domain in rows),
     )
     widths = [max(len(h), w) for h, w in zip(headers, widths)]
     row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}  {{3:<{3}}}".format(*widths)
@@ -1104,7 +1103,7 @@ def routes_command(sort: str, all_methods: bool) -> None:
     click.echo(row.format(*headers).strip())
     click.echo(row.format(*("-" * width for width in widths)))
 
-    for rule, methods, domain in zip(rules, rule_methods, rule_domains):
+    for rule, methods, domain in rows:
         click.echo(row.format(rule.endpoint, methods, rule.rule, domain).rstrip())
 
 

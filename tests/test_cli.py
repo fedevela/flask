@@ -430,6 +430,23 @@ def test_help_echo_exception():
 
 
 class TestRoutes:
+    @staticmethod
+    def parse_route_rows(output):
+        lines = output.splitlines()
+        headers = lines[0]
+        starts = [
+            headers.index(header)
+            for header in ("Endpoint", "Methods", "Rule", "Domain")
+        ]
+
+        return [
+            tuple(
+                line[start:end].strip()
+                for start, end in zip(starts, starts[1:] + [None])
+            )
+            for line in lines[2:]
+        ]
+
     @pytest.fixture
     def app(self):
         app = Flask(__name__)
@@ -674,27 +691,142 @@ class TestRoutes:
 
     def test_routes_007_domain_display_preserves_each_registered_route_once(self):
         """GUID: ROUTES-007 - domain display preserves each route exactly once."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule("/alpha", endpoint="alpha")
+        app.add_url_rule("/beta", endpoint="beta", methods=["POST"])
+        app.add_url_rule("/gamma/<int:value>", endpoint="gamma")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        rows = self.parse_route_rows(result.output)
+        assert len(rows) == len(list(app.url_map.iter_rules()))
+        assert [row[0] for row in rows] == ["alpha", "beta", "gamma"]
 
     def test_routes_007_domain_display_preserves_endpoint_methods_and_rule(self):
         """GUID: ROUTES-007 - endpoint, methods, and rule remain accurate."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule(
+            "/items/<int:item_id>",
+            endpoint="items.update",
+            methods=["GET", "PATCH", "POST"],
+        )
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert self.parse_route_rows(result.output) == [
+            (
+                "items.update",
+                "GET, PATCH, POST",
+                "/items/<int:item_id>",
+                "example.test",
+            )
+        ]
 
     def test_routes_008_domain_display_preserves_each_existing_sort_order(self):
         """GUID: ROUTES-008 - domain display preserves every selected sort order."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule("/middle", endpoint="z_get", methods=["GET"], subdomain="a")
+        app.add_url_rule("/last", endpoint="a_post", methods=["POST"], subdomain="z")
+        app.add_url_rule("/first", endpoint="m_delete", methods=["DELETE"])
+        cli = FlaskGroup(create_app=lambda: app)
+        rules = list(app.url_map.iter_rules())
+        expected = {
+            "endpoint": [
+                rule.endpoint
+                for rule in sorted(rules, key=lambda rule: rule.endpoint)
+            ],
+            "methods": [
+                rule.endpoint
+                for rule in sorted(rules, key=lambda rule: sorted(rule.methods))
+            ],
+            "rule": [
+                rule.endpoint for rule in sorted(rules, key=lambda rule: rule.rule)
+            ],
+            "match": [rule.endpoint for rule in rules],
+        }
+
+        for sort, endpoint_order in expected.items():
+            result = CliRunner().invoke(cli, ["routes", "--sort", sort])
+
+            assert result.exit_code == 0
+            rows = self.parse_route_rows(result.output)
+            assert [row[0] for row in rows] == endpoint_order
+            assert {row[3] for row in rows} == {
+                "a.example.test",
+                "example.test",
+                "z.example.test",
+            }
 
     def test_routes_011_domain_display_preserves_route_matching(self):
         """GUID: ROUTES-011 - producing domain information preserves matching."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule("/items/<int:item_id>", endpoint="item", methods=["GET"])
+        cli = FlaskGroup(create_app=lambda: app)
+
+        before = app.url_map.bind("example.test").match("/items/42", method="GET")
+        result = CliRunner().invoke(cli, ["routes"])
+        after = app.url_map.bind("example.test").match("/items/42", method="GET")
+
+        assert result.exit_code == 0
+        assert before == after == ("item", {"item_id": 42})
 
     def test_routes_011_domain_display_preserves_request_dispatch(self):
         """GUID: ROUTES-011 - producing domain information preserves dispatch."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+
+        @app.get("/items/<int:item_id>")
+        def item(item_id):
+            return {"item_id": item_id}
+
+        cli = FlaskGroup(create_app=lambda: app)
+        client = app.test_client()
+
+        before = client.get("/items/42")
+        result = CliRunner().invoke(cli, ["routes"])
+        after = client.get("/items/42")
+
+        assert result.exit_code == 0
+        assert before.status_code == after.status_code == 200
+        assert before.json == after.json == {"item_id": 42}
 
     def test_routes_011_domain_display_preserves_blueprint_registration(self):
         """GUID: ROUTES-011 - producing domain information preserves registration."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        admin = Blueprint("admin", __name__)
+
+        @admin.get("/dashboard")
+        def dashboard():
+            return "dashboard"
+
+        app.register_blueprint(admin, url_prefix="/admin", subdomain="control")
+        cli = FlaskGroup(create_app=lambda: app)
+        blueprints_before = dict(app.blueprints)
+        rules_before = [
+            (rule.endpoint, rule.rule, frozenset(rule.methods), rule.subdomain)
+            for rule in app.url_map.iter_rules()
+        ]
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert app.blueprints == blueprints_before
+        assert [
+            (rule.endpoint, rule.rule, frozenset(rule.methods), rule.subdomain)
+            for rule in app.url_map.iter_rules()
+        ] == rules_before
+        assert self.parse_route_rows(result.output) == [
+            ("admin.dashboard", "GET", "/admin/dashboard", "control.example.test")
+        ]
 
 
 def dotenv_not_available():
