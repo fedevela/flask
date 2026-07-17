@@ -253,9 +253,102 @@ def test_templates_list(test_apps):
     assert templates == ["admin/index.html", "frontend/index.html"]
 
 
+@pytest.mark.parametrize(
+    "blueprint_name",
+    (
+        pytest.param(".admin", id="BPN-001-leading-dot"),
+        pytest.param("admin.", id="BPN-001-trailing-dot"),
+        pytest.param("admin..panel", id="BPN-001-repeated-dots"),
+        pytest.param("admin.api.v1", id="BPN-001-multiple-dots"),
+    ),
+)
+def test_explicit_blueprint_name_with_dot_when_established_raises_explicit_error(
+    blueprint_name,
+):
+    with pytest.raises(ValueError):
+        flask.Blueprint(blueprint_name, __name__)
+
+
+@pytest.mark.parametrize("blueprint_name", ("admin", "admin-panel_v1", "admin panel"))
+def test_BPN_002_dot_free_name_when_established_remains_valid(blueprint_name):
+    blueprint = flask.Blueprint(blueprint_name, __name__)
+
+    assert blueprint.name == blueprint_name
+
+
+def test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior(app, client):
+    blueprint_name = "admin-panel_v1"
+    blueprint = flask.Blueprint(blueprint_name, __name__)
+
+    @blueprint.route("/admin")
+    def index():
+        return flask.request.blueprint
+
+    app.register_blueprint(blueprint)
+
+    assert app.blueprints[blueprint_name] is blueprint
+    assert client.get("/admin").data == blueprint_name.encode()
+
+    with app.test_request_context():
+        assert flask.url_for(f"{blueprint_name}.index") == "/admin"
+
+
+def test_BPN_003_dot_free_nested_names_when_composed_preserve_dot_separated_semantics(
+    app, client
+):
+    """GUID: BPN-003 - Preserve existing nested-name composition."""
+    parent = flask.Blueprint("parent", __name__)
+    child = flask.Blueprint("child", __name__)
+
+    @child.route("/child")
+    def index():
+        return flask.request.blueprint
+
+    parent.register_blueprint(child)
+    app.register_blueprint(parent)
+
+    endpoint = "parent.child.index"
+
+    assert endpoint in app.view_functions
+    assert client.get("/child").data == b"parent.child"
+
+    with app.test_request_context():
+        assert flask.url_for(endpoint) == "/child"
+
+
+def test_BPN_003_multiple_dot_free_names_when_observed_keep_dots_as_nesting_boundaries(
+    app, client
+):
+    """GUID: BPN-003 - Keep every composed dot an unambiguous nesting boundary."""
+    names = ("root", "section", "leaf")
+    root = flask.Blueprint(names[0], __name__)
+    section = flask.Blueprint(names[1], __name__)
+    leaf = flask.Blueprint(names[2], __name__)
+
+    @leaf.route("/leaf")
+    def index():
+        return flask.request.blueprint
+
+    section.register_blueprint(leaf)
+    root.register_blueprint(section)
+    app.register_blueprint(root)
+
+    composed_name = "root.section.leaf"
+    endpoint = f"{composed_name}.index"
+
+    assert composed_name.split(".") == list(names)
+    assert composed_name.count(".") == len(names) - 1
+    assert endpoint in app.view_functions
+    assert client.get("/leaf").data == composed_name.encode()
+
+    with app.test_request_context():
+        assert flask.url_for(endpoint) == "/leaf"
+
+
 def test_dotted_names(app, client):
-    frontend = flask.Blueprint("myapp.frontend", __name__)
-    backend = flask.Blueprint("myapp.backend", __name__)
+    parent = flask.Blueprint("myapp", __name__)
+    frontend = flask.Blueprint("frontend", __name__)
+    backend = flask.Blueprint("backend", __name__)
 
     @frontend.route("/fe")
     def frontend_index():
@@ -269,8 +362,9 @@ def test_dotted_names(app, client):
     def backend_index():
         return flask.url_for("myapp.frontend.frontend_index")
 
-    app.register_blueprint(frontend)
-    app.register_blueprint(backend)
+    parent.register_blueprint(frontend)
+    parent.register_blueprint(backend)
+    app.register_blueprint(parent)
 
     assert client.get("/fe").data.strip() == b"/be"
     assert client.get("/fe2").data.strip() == b"/fe"
@@ -306,6 +400,79 @@ def test_empty_url_defaults(app, client):
 
     assert client.get("/").data == b"1"
     assert client.get("/page/2").data == b"2"
+
+
+def test_BPN_004_dotted_endpoint_when_declared_for_blueprint_remains_rejected():
+    """GUID: BPN-004 - Preserve rejection by existing endpoint validation."""
+    blueprint = flask.Blueprint("valid_blueprint", __name__)
+
+    with pytest.raises(
+        AssertionError, match="Blueprint endpoints should not contain dots"
+    ):
+
+        @blueprint.route("/rejected", endpoint="invalid.endpoint")
+        def rejected():
+            return "rejected"
+
+
+def test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepted(
+    app, client
+):
+    """GUID: BPN-004 - Preserve acceptance by existing endpoint validation."""
+    blueprint = flask.Blueprint("valid_blueprint", __name__)
+
+    @blueprint.route("/accepted", endpoint="valid_endpoint")
+    def accepted():
+        return flask.request.endpoint
+
+    app.register_blueprint(blueprint)
+
+    assert client.get("/accepted").data == b"valid_blueprint.valid_endpoint"
+
+
+def test_BPN_005_dot_free_blueprint_with_existing_configuration_when_registered_succeeds_unchanged(
+    app,
+):
+    """GUID: BPN-005 - Preserve valid blueprint registration behavior."""
+    blueprint = flask.Blueprint(
+        "reports",
+        __name__,
+        url_prefix="/reports",
+        url_defaults={"format": "html"},
+    )
+
+    @blueprint.route("/<int:report_id>")
+    def show_report(report_id, format):
+        return f"{report_id}:{format}"
+
+    app.register_blueprint(blueprint)
+
+    assert app.blueprints["reports"] is blueprint
+    assert app.view_functions["reports.show_report"] is show_report
+
+    with app.test_request_context():
+        assert (
+            flask.url_for("reports.show_report", report_id=42, format="html")
+            == "/reports/42"
+        )
+
+
+def test_BPN_005_registered_dot_free_blueprint_route_when_requested_resolves_unchanged(
+    app, client
+):
+    """GUID: BPN-005 - Preserve valid blueprint routing behavior."""
+    blueprint = flask.Blueprint("inventory", __name__, url_prefix="/inventory")
+
+    @blueprint.route("/items/<int:item_id>")
+    def item(item_id):
+        return f"{flask.request.blueprint}|{flask.request.endpoint}|{item_id}"
+
+    app.register_blueprint(blueprint)
+
+    response = client.get("/inventory/items/42")
+
+    assert response.status_code == 200
+    assert response.data == b"inventory|inventory.item|42"
 
 
 def test_route_decorator_custom_endpoint(app, client):
