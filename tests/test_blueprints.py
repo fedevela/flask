@@ -431,15 +431,48 @@ def test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepte
 
 
 def test_BPN_005_dot_free_blueprint_with_existing_configuration_when_registered_succeeds_unchanged(
+    app,
 ):
     """GUID: BPN-005 - Preserve valid blueprint registration behavior."""
-    assert True
+    blueprint = flask.Blueprint(
+        "reports",
+        __name__,
+        url_prefix="/reports",
+        url_defaults={"format": "html"},
+    )
+
+    @blueprint.route("/<int:report_id>")
+    def show_report(report_id, format):
+        return f"{report_id}:{format}"
+
+    app.register_blueprint(blueprint)
+
+    assert app.blueprints["reports"] is blueprint
+    assert app.view_functions["reports.show_report"] is show_report
+
+    with app.test_request_context():
+        assert (
+            flask.url_for("reports.show_report", report_id=42, format="html")
+            == "/reports/42"
+        )
 
 
 def test_BPN_005_registered_dot_free_blueprint_route_when_requested_resolves_unchanged(
+    app, client
 ):
     """GUID: BPN-005 - Preserve valid blueprint routing behavior."""
-    assert True
+    blueprint = flask.Blueprint("inventory", __name__, url_prefix="/inventory")
+
+    @blueprint.route("/items/<int:item_id>")
+    def item(item_id):
+        return f"{flask.request.blueprint}|{flask.request.endpoint}|{item_id}"
+
+    app.register_blueprint(blueprint)
+
+    response = client.get("/inventory/items/42")
+
+    assert response.status_code == 200
+    assert response.data == b"inventory|inventory.item|42"
 
 
 def test_route_decorator_custom_endpoint(app, client):
