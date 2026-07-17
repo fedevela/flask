@@ -213,12 +213,15 @@ class FlaskClient(Client):
             finally:
                 builder.close()
 
-        return super().open(  # type: ignore
-            request,
-            as_tuple=as_tuple,
-            buffered=buffered,
-            follow_redirects=follow_redirects,
-        )
+        open_options = {
+            "buffered": buffered,
+            "follow_redirects": follow_redirects,
+        }
+
+        if as_tuple:
+            open_options["as_tuple"] = as_tuple
+
+        return super().open(request, **open_options)  # type: ignore
 
     def __enter__(self) -> "FlaskClient":
         if self.preserve_context:
