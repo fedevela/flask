@@ -418,6 +418,24 @@ class Blueprint(Scaffold):
         """Like :meth:`Flask.add_url_rule` but for a blueprint.  The endpoint for
         the :func:`url_for` function is prefixed with the name of the blueprint.
         """
+        # BPN-004 verification:
+        # test_BPN_004_dotted_endpoint_when_declared_for_blueprint_remains_rejected
+        # test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepted
+        # INPUT: Receive the declared endpoint, its view function, and a
+        # blueprint whose name has already passed blueprint-name validation.
+        # DECISION: IF an explicit endpoint is present, apply the existing
+        # endpoint dot check unchanged; independently, IF the view function
+        # supplies a name, apply the existing view-function-name dot check
+        # unchanged.
+        # FAILURE: On either existing dotted-name condition, stop and propagate
+        # that condition's existing endpoint-validation assertion unchanged.
+        # TRANSITION: Otherwise, preserve the accepted endpoint inputs and
+        # defer the same URL-rule registration callback as before.
+        # HANDOFF: During blueprint registration, let setup state prefix the
+        # accepted local endpoint with the already-valid blueprint name.
+        # OUTPUT: Dotted endpoint names remain rejected, while endpoint names
+        # accepted by the existing checks continue through normal registration;
+        # blueprint-name validation neither relaxes nor strengthens either path.
         if endpoint:
             assert "." not in endpoint, "Blueprint endpoints should not contain dots"
         if view_func and hasattr(view_func, "__name__"):
