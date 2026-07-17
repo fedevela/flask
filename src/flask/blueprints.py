@@ -181,6 +181,15 @@ class Blueprint(Scaffold):
         root_path: t.Optional[str] = None,
         cli_group: t.Optional[str] = _sentinel,  # type: ignore
     ):
+        # BPN-002 verification:
+        # test_BPN_002_dot_free_name_when_established_remains_valid
+        # INPUT: Receive a blueprint ``name`` that was valid before dot
+        # validation.
+        # DECISION: IF ``name`` contains a dot, follow the BPN-001 failure path;
+        # ELSE apply no new character restriction or name-validation error.
+        # TRANSITION: Initialize the inherited blueprint state, then store the
+        # original dot-free ``name`` unchanged in ``self.name``.
+        # OUTPUT: Return the established blueprint with its accepted name.
         # BPN-001: Dots are reserved for nested blueprint names.
         if "." in name:
             raise ValueError("'name' may not contain a dot '.' character.")
@@ -269,6 +278,17 @@ class Blueprint(Scaffold):
         :param first_registration: Whether this is the first time this
             blueprint has been registered on the application.
         """
+        # BPN-002 verification:
+        # test_BPN_002_accepted_non_dot_characters_when_used_preserve_behavior
+        # INPUT: Consume the unchanged, previously accepted ``self.name``.
+        # DECISION: Follow the existing first-registration or same-name path;
+        # do not branch on any non-dot character in the name.
+        # HANDOFF: Use ``self.name`` through the existing blueprint key,
+        # endpoint-prefix, callback-scope, CLI-group, and nested-name flows.
+        # OUTPUT: Preserve the identifiers and behavior those flows already
+        # derive from the accepted name.
+        # FAILURE: Propagate only their existing collision or setup failures;
+        # introduce no new blueprint-name validation failure during use.
         first_registration = False
 
         if self.name in app.blueprints:
