@@ -219,6 +219,16 @@ class Blueprint(Scaffold):
 
         self.url_values_defaults = url_defaults
         self.cli_group = cli_group
+
+        # BPN-003 architecture contract:
+        # ``Blueprint`` owns each parent-child registration edge in this
+        # private collection. ``Blueprint.register`` is the sole composition
+        # seam: it passes the ancestor path toward the child through the
+        # internal ``name_prefix`` option, and ``BlueprintSetupState`` consumes
+        # that path for derived endpoint names. Dependency therefore flows
+        # parent registration -> child registration -> setup-state consumers;
+        # neither the child name nor ``Flask.register_blueprint`` owns nesting
+        # syntax or introduces another separator boundary.
         self._blueprints: t.List[t.Tuple["Blueprint", dict]] = []
 
     def _is_setup_finished(self) -> bool:
