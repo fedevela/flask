@@ -1001,6 +1001,17 @@ def shell_command() -> None:
 def routes_command(sort: str, all_methods: bool) -> None:
     """Show all registered routes with endpoints and methods."""
 
+    # ROUTES-007, ROUTES-008, ROUTES-011 architecture boundary:
+    # - The URL map owns registered Rule identity, routing metadata, and match order;
+    #   routes_command receives only a read-only snapshot for presentation.
+    # - The selected sort owns the snapshot order before display projection. The
+    #   rule_methods and rule_domains columns depend on that ordered snapshot and
+    #   cannot feed values or ordering back into the routing layer.
+    # - Each Rule remains the row identity at the rendering seam. Parallel display
+    #   columns must stay index-aligned with rules so endpoint, methods, rule text,
+    #   and domain cross the table-layout boundary as one representation per Rule.
+    # - Routing, dispatch, and blueprint registration remain upstream dependencies;
+    #   neither table preparation nor Click output is an integration path to them.
     # ROUTES-011 pseudocode -- read-only routing boundary:
     # INPUT the application's already-registered URL map.
     # SNAPSHOT its rules for display; DO NOT add, remove, or mutate a rule, endpoint,
