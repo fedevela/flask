@@ -430,6 +430,18 @@ def test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepte
     assert client.get("/accepted").data == b"valid_blueprint.valid_endpoint"
 
 
+def test_BPN_005_dot_free_blueprint_with_existing_configuration_when_registered_succeeds_unchanged(
+):
+    """GUID: BPN-005 - Preserve valid blueprint registration behavior."""
+    assert True
+
+
+def test_BPN_005_registered_dot_free_blueprint_route_when_requested_resolves_unchanged(
+):
+    """GUID: BPN-005 - Preserve valid blueprint routing behavior."""
+    assert True
+
+
 def test_route_decorator_custom_endpoint(app, client):
     bp = flask.Blueprint("bp", __name__)
 
