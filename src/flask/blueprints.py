@@ -161,6 +161,14 @@ class Blueprint(Scaffold):
     warn_on_modifications = False
     _got_registered_once = False
 
+    # BPN-002 architecture contract:
+    # ``Blueprint`` owns acceptance and storage of the blueprint name.
+    # ``Flask.register_blueprint`` and nested-blueprint registration delegate
+    # to ``Blueprint.register``; they consume ``self.name`` without defining a
+    # second name-syntax boundary. ``BlueprintSetupState`` is the downstream
+    # integration seam for endpoint names derived from that stored value.
+    # Consequently, accepted dot-free characters remain opaque to consumers.
+
     #: Blueprint local JSON encoder class to use. Set to ``None`` to use
     #: the app's :class:`~flask.Flask.json_encoder`.
     json_encoder = None
