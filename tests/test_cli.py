@@ -430,6 +430,23 @@ def test_help_echo_exception():
 
 
 class TestRoutes:
+    @staticmethod
+    def parse_route_rows(output):
+        lines = output.splitlines()
+        headers = lines[0]
+        starts = [
+            headers.index(header)
+            for header in ("Endpoint", "Methods", "Rule", "Domain")
+        ]
+
+        return [
+            tuple(
+                line[start:end].strip()
+                for start, end in zip(starts, starts[1:] + [None])
+            )
+            for line in lines[2:]
+        ]
+
     @pytest.fixture
     def app(self):
         app = Flask(__name__)
@@ -497,6 +514,319 @@ class TestRoutes:
         result = invoke_no_routes(["routes"])
         assert result.exit_code == 0
         assert "No routes were registered." in result.output
+
+    def test_routes_001_every_listed_route_displays_configured_domain(self):
+        """GUID: ROUTES-001 - every listed route displays its domain."""
+        app = Flask(__name__)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/first", endpoint="first")
+        app.add_url_rule("/second", endpoint="second")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[0].split()[-1] == "Domain"
+        rows = result.output.splitlines()[2:]
+        assert len(rows) == len(list(app.url_map.iter_rules()))
+        assert all(row.split()[-1] == "test.local" for row in rows)
+
+    def test_routes_002_registered_admin_subdomain_displays_admin_test_local(self):
+        """GUID: ROUTES-002 - registered admin displays admin.test.local."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        bp = Blueprint("admin", __name__)
+        bp.add_url_rule("/", endpoint="index")
+        app.register_blueprint(bp, subdomain="admin")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "admin.test.local"
+
+    def test_routes_003_registered_test_subdomain_displays_test_test_local(self):
+        """GUID: ROUTES-003 - registered test displays test.test.local."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        bp = Blueprint("test", __name__)
+        bp.add_url_rule("/", endpoint="index")
+        app.register_blueprint(bp, subdomain="test")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "test.test.local"
+
+    def test_routes_004_route_without_subdomain_displays_server_name(self):
+        """GUID: ROUTES-004 - a base route displays SERVER_NAME."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "test.local"
+
+    def test_routes_005_routes_outside_request_displays_explicit_route_host(self):
+        """GUID: ROUTES-005 - outside a request, display the explicit host."""
+        app = Flask(__name__, static_folder=None, host_matching=True)
+        app.add_url_rule("/", endpoint="index", host="route.example")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "route.example"
+
+    def test_routes_005_routes_with_differing_external_host_keeps_explicit_route_host(
+        self,
+    ):
+        """GUID: ROUTES-005 - request or deployment hosts do not replace it."""
+        app = Flask(__name__, static_folder=None, host_matching=True)
+        app.config["SERVER_NAME"] = "deployment.example"
+        app.add_url_rule("/", endpoint="index", host="route.example")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        with app.test_request_context(base_url="http://request.example/"):
+            result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "route.example"
+
+    def test_routes_006_each_registered_blueprint_subdomain_displays_with_server_name(
+        self,
+    ):
+        """GUID: ROUTES-006 - each registered subdomain displays with SERVER_NAME."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        admin = Blueprint("admin", __name__)
+        admin.add_url_rule("/admin", endpoint="index")
+        test = Blueprint("test", __name__)
+        test.add_url_rule("/test", endpoint="index")
+        app.register_blueprint(admin, subdomain="admin")
+        app.register_blueprint(test, subdomain="test")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        rows = {
+            line.split()[0]: line.split()[-1]
+            for line in result.output.splitlines()[2:]
+        }
+        assert rows == {
+            "admin.index": "admin.test.local",
+            "test.index": "test.test.local",
+        }
+
+    def test_routes_009_no_subdomain_routes_command_succeeds(self):
+        """GUID: ROUTES-009 - the routes command succeeds for base routes."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+
+    def test_routes_009_no_subdomain_routes_display_base_server_name(self):
+        """GUID: ROUTES-009 - base-only routes display the server name."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/first", endpoint="first")
+        app.add_url_rule("/second", endpoint="second")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert [line.split()[-1] for line in result.output.splitlines()[2:]] == [
+            "test.local",
+            "test.local",
+        ]
+
+    def test_routes_010_no_server_name_command_succeeds(self):
+        """GUID: ROUTES-010 - the command succeeds without SERVER_NAME."""
+        app = Flask(__name__, static_folder=None)
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "<none>"
+
+    def test_routes_010_no_server_name_repeats_same_no_domain_value(self):
+        """GUID: ROUTES-010 - repeated runs use one stable display."""
+        app = Flask(__name__, static_folder=None)
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+        runner = CliRunner()
+
+        first = runner.invoke(cli, ["routes"])
+        second = runner.invoke(cli, ["routes"])
+
+        assert first.exit_code == second.exit_code == 0
+        assert first.output == second.output
+        assert first.output.splitlines()[2].split()[-1] == "<none>"
+
+    def test_routes_010_no_server_name_keeps_every_affected_route(self):
+        """GUID: ROUTES-010 - no affected route is omitted."""
+        app = Flask(__name__, static_folder=None)
+        app.add_url_rule("/first", endpoint="first")
+        app.add_url_rule("/second", endpoint="second")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        rows = result.output.splitlines()[2:]
+        assert [row.split()[0] for row in rows] == ["first", "second"]
+        assert all(row.split()[-1] == "<none>" for row in rows)
+
+    def test_routes_007_domain_display_preserves_each_registered_route_once(self):
+        """GUID: ROUTES-007 - domain display preserves each route exactly once."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule("/alpha", endpoint="alpha")
+        app.add_url_rule("/beta", endpoint="beta", methods=["POST"])
+        app.add_url_rule("/gamma/<int:value>", endpoint="gamma")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        rows = self.parse_route_rows(result.output)
+        assert len(rows) == len(list(app.url_map.iter_rules()))
+        assert [row[0] for row in rows] == ["alpha", "beta", "gamma"]
+
+    def test_routes_007_domain_display_preserves_endpoint_methods_and_rule(self):
+        """GUID: ROUTES-007 - endpoint, methods, and rule remain accurate."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule(
+            "/items/<int:item_id>",
+            endpoint="items.update",
+            methods=["GET", "PATCH", "POST"],
+        )
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert self.parse_route_rows(result.output) == [
+            (
+                "items.update",
+                "GET, PATCH, POST",
+                "/items/<int:item_id>",
+                "example.test",
+            )
+        ]
+
+    def test_routes_008_domain_display_preserves_each_existing_sort_order(self):
+        """GUID: ROUTES-008 - domain display preserves every selected sort order."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule("/middle", endpoint="z_get", methods=["GET"], subdomain="a")
+        app.add_url_rule("/last", endpoint="a_post", methods=["POST"], subdomain="z")
+        app.add_url_rule("/first", endpoint="m_delete", methods=["DELETE"])
+        cli = FlaskGroup(create_app=lambda: app)
+        rules = list(app.url_map.iter_rules())
+        expected = {
+            "endpoint": [
+                rule.endpoint
+                for rule in sorted(rules, key=lambda rule: rule.endpoint)
+            ],
+            "methods": [
+                rule.endpoint
+                for rule in sorted(rules, key=lambda rule: sorted(rule.methods))
+            ],
+            "rule": [
+                rule.endpoint for rule in sorted(rules, key=lambda rule: rule.rule)
+            ],
+            "match": [rule.endpoint for rule in rules],
+        }
+
+        for sort, endpoint_order in expected.items():
+            result = CliRunner().invoke(cli, ["routes", "--sort", sort])
+
+            assert result.exit_code == 0
+            rows = self.parse_route_rows(result.output)
+            assert [row[0] for row in rows] == endpoint_order
+            assert {row[3] for row in rows} == {
+                "a.example.test",
+                "example.test",
+                "z.example.test",
+            }
+
+    def test_routes_011_domain_display_preserves_route_matching(self):
+        """GUID: ROUTES-011 - producing domain information preserves matching."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        app.add_url_rule("/items/<int:item_id>", endpoint="item", methods=["GET"])
+        cli = FlaskGroup(create_app=lambda: app)
+
+        before = app.url_map.bind("example.test").match("/items/42", method="GET")
+        result = CliRunner().invoke(cli, ["routes"])
+        after = app.url_map.bind("example.test").match("/items/42", method="GET")
+
+        assert result.exit_code == 0
+        assert before == after == ("item", {"item_id": 42})
+
+    def test_routes_011_domain_display_preserves_request_dispatch(self):
+        """GUID: ROUTES-011 - producing domain information preserves dispatch."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+
+        @app.get("/items/<int:item_id>")
+        def item(item_id):
+            return {"item_id": item_id}
+
+        cli = FlaskGroup(create_app=lambda: app)
+        client = app.test_client()
+
+        before = client.get("/items/42")
+        result = CliRunner().invoke(cli, ["routes"])
+        after = client.get("/items/42")
+
+        assert result.exit_code == 0
+        assert before.status_code == after.status_code == 200
+        assert before.json == after.json == {"item_id": 42}
+
+    def test_routes_011_domain_display_preserves_blueprint_registration(self):
+        """GUID: ROUTES-011 - producing domain information preserves registration."""
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "example.test"
+        admin = Blueprint("admin", __name__)
+
+        @admin.get("/dashboard")
+        def dashboard():
+            return "dashboard"
+
+        app.register_blueprint(admin, url_prefix="/admin", subdomain="control")
+        cli = FlaskGroup(create_app=lambda: app)
+        blueprints_before = dict(app.blueprints)
+        rules_before = [
+            (rule.endpoint, rule.rule, frozenset(rule.methods), rule.subdomain)
+            for rule in app.url_map.iter_rules()
+        ]
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert app.blueprints == blueprints_before
+        assert [
+            (rule.endpoint, rule.rule, frozenset(rule.methods), rule.subdomain)
+            for rule in app.url_map.iter_rules()
+        ] == rules_before
+        assert self.parse_route_rows(result.output) == [
+            ("admin.dashboard", "GET", "/admin/dashboard", "control.example.test")
+        ]
 
 
 def dotenv_not_available():

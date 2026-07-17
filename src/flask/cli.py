@@ -1013,25 +1013,50 @@ def routes_command(sort: str, all_methods: bool) -> None:
     elif sort == "methods":
         rules = sorted(rules, key=lambda rule: sorted(rule.methods))  # type: ignore
 
-    rule_methods = [
-        ", ".join(sorted(rule.methods - ignored_methods))  # type: ignore
+    server_name = current_app.config.get("SERVER_NAME")
+
+    if not isinstance(server_name, str) or not server_name.strip():
+        server_name = "<none>"
+
+    rows = [
+        (
+            rule,
+            ", ".join(sorted(rule.methods - ignored_methods)),  # type: ignore
+            rule.host
+            if rule.host is not None
+            else (
+                f"{rule.subdomain}.{server_name}"
+                if rule.subdomain and server_name != "<none>"
+                else server_name
+            ),
+        )
         for rule in rules
     ]
 
-    headers = ("Endpoint", "Methods", "Rule")
+    if current_app.url_map.host_matching:
+        domain_header = "Host"
+    elif any(rule.subdomain for rule in rules):
+        # Values are complete domains, while the route-specific part comes from
+        # the rule's configured subdomain.
+        domain_header = "Domain/Subdomain"
+    else:
+        domain_header = "Domain"
+
+    headers = ("Endpoint", "Methods", "Rule", domain_header)
     widths = (
-        max(len(rule.endpoint) for rule in rules),
-        max(len(methods) for methods in rule_methods),
-        max(len(rule.rule) for rule in rules),
+        max(len(rule.endpoint) for rule, _, _ in rows),
+        max(len(methods) for _, methods, _ in rows),
+        max(len(rule.rule) for rule, _, _ in rows),
+        max(len(domain) for _, _, domain in rows),
     )
     widths = [max(len(h), w) for h, w in zip(headers, widths)]
-    row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}".format(*widths)
+    row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}  {{3:<{3}}}".format(*widths)
 
     click.echo(row.format(*headers).strip())
     click.echo(row.format(*("-" * width for width in widths)))
 
-    for rule, methods in zip(rules, rule_methods):
-        click.echo(row.format(rule.endpoint, methods, rule.rule).rstrip())
+    for rule, methods, domain in rows:
+        click.echo(row.format(rule.endpoint, methods, rule.rule, domain).rstrip())
 
 
 cli = FlaskGroup(
