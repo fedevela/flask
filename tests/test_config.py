@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import textwrap
@@ -35,6 +36,212 @@ def test_config_from_file():
     current_dir = os.path.dirname(os.path.abspath(__file__))
     app.config.from_file(os.path.join(current_dir, "static", "config.json"), json.load)
     common_object_test(app)
+
+
+def test_CFM_001_from_file_without_mode_opens_text_readable_stream(tmp_path):
+    """GUID: CFM-001; omitted mode preserves text-readable file behavior."""
+    config_file = tmp_path / "config.json"
+    config_file.write_text('{"VALUE": "text"}')
+    config = flask.Config(str(tmp_path))
+
+    def load(file):
+        assert file.readable()
+        assert isinstance(file.read(0), str)
+        file.seek(0)
+        return json.load(file)
+
+    assert config.from_file("config.json", load)
+    assert config["VALUE"] == "text"
+
+
+def test_CFM_002_from_file_with_binary_mode_opens_binary_readable_stream(tmp_path):
+    """GUID: CFM-002; mode='b' provides a binary-readable file stream."""
+    config_file = tmp_path / "config.json"
+    config_file.write_bytes(b'{"VALUE": "binary"}')
+    config = flask.Config(str(tmp_path))
+
+    def load(file):
+        assert file.readable()
+        assert isinstance(file.read(0), bytes)
+        file.seek(0)
+        return json.load(file)
+
+    assert config.from_file("config.json", load, mode="b")
+    assert config["VALUE"] == "binary"
+
+
+def test_CFM_003_from_file_passes_opened_file_object_directly_to_loader(
+    tmp_path, monkeypatch
+):
+    """GUID: CFM-003; the loader receives the opened file object directly."""
+    config_file = tmp_path / "config.json"
+    config_file.write_text('{"VALUE": true}')
+    config = flask.Config(str(tmp_path))
+    real_open = open
+    opened_file = None
+
+    class OpenedFile:
+        def __enter__(self):
+            nonlocal opened_file
+            opened_file = self.file = real_open(config_file, "rt")
+            return opened_file
+
+        def __exit__(self, *args):
+            self.file.close()
+
+    monkeypatch.setattr("builtins.open", lambda *args, **kwargs: OpenedFile())
+
+    def load(file):
+        assert file is opened_file
+        return json.load(file)
+
+    assert config.from_file("config.json", load)
+    assert config["VALUE"] is True
+
+
+@pytest.mark.parametrize(("mode", "content"), [(None, "text"), ("b", b"binary")])
+def test_CFM_004_from_file_resolves_relative_path_under_root_in_each_mode(
+    tmp_path, mode, content
+):
+    """GUID: CFM-004; relative paths resolve under root_path in both modes."""
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    config_file = config_dir / "value"
+
+    if mode is None:
+        config_file.write_text(content)
+    else:
+        config_file.write_bytes(content)
+
+    config = flask.Config(str(config_dir))
+    seen_name = None
+
+    def load(file):
+        nonlocal seen_name
+        seen_name = file.name
+        return {"VALUE": file.read()}
+
+    if mode is None:
+        assert config.from_file("value", load)
+    else:
+        assert config.from_file("value", load, mode=mode)
+    assert seen_name == str(config_file)
+    assert config["VALUE"] == content
+
+
+def test_CFM_005_relative_toml_tomllib_binary_load_applies_mapping_without_type_error(
+    tmp_path,
+):
+    """GUID: CFM-005; binary TOML loading populates config without TypeError."""
+    tomllib = pytest.importorskip("tomllib")
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    toml_file = config_dir / "settings.toml"
+    toml_file.write_bytes(b'TITLE = "binary TOML"\nCOUNT = 3\n')
+    config = flask.Config(str(tmp_path))
+
+    assert config.from_file("config/settings.toml", tomllib.load, mode="b")
+    assert config["TITLE"] == "binary TOML"
+    assert config["COUNT"] == 3
+
+
+def test_CFM_006_binary_loader_mapping_matches_text_loader_key_value_semantics(
+    tmp_path,
+):
+    """GUID: CFM-006; binary and text loader mappings use identical semantics."""
+    text_file = tmp_path / "text.cfg"
+    binary_file = tmp_path / "binary.cfg"
+    text_file.write_text("content")
+    binary_file.write_bytes(b"content")
+    loaded_mapping = {
+        "UPPER": "value",
+        "NESTED": {"lower": True},
+        "lower": "ignored",
+        "Mixed": "ignored",
+    }
+    text_config = flask.Config(str(tmp_path))
+    binary_config = flask.Config(str(tmp_path))
+
+    def text_load(file):
+        assert isinstance(file.read(), str)
+        return loaded_mapping
+
+    def binary_load(file):
+        assert isinstance(file.read(), bytes)
+        return loaded_mapping
+
+    assert text_config.from_file("text.cfg", text_load)
+    assert binary_config.from_file("binary.cfg", binary_load, mode="b")
+    assert text_config == binary_config == {
+        "UPPER": "value",
+        "NESTED": {"lower": True},
+    }
+
+
+def test_CFM_007_unopenable_file_with_omitted_mode_preserves_established_failure(
+    tmp_path,
+):
+    """GUID: CFM-007; an open failure keeps established behavior in text mode."""
+    config = flask.Config(str(tmp_path))
+
+    with pytest.raises(OSError) as error:
+        config.from_file("missing.cfg", lambda file: {})
+
+    assert error.value.errno == errno.ENOENT
+    assert error.value.strerror == (
+        "Unable to load configuration file (No such file or directory)"
+    )
+    assert error.value.filename == str(tmp_path / "missing.cfg")
+
+
+def test_CFM_007_unopenable_file_with_binary_mode_preserves_established_failure(
+    tmp_path,
+):
+    """GUID: CFM-007; an open failure keeps established behavior in binary mode."""
+    config = flask.Config(str(tmp_path))
+
+    with pytest.raises(OSError) as error:
+        config.from_file("missing.cfg", lambda file: {}, mode="b")
+
+    assert error.value.errno == errno.ENOENT
+    assert error.value.strerror == (
+        "Unable to load configuration file (No such file or directory)"
+    )
+    assert error.value.filename == str(tmp_path / "missing.cfg")
+
+
+def test_CFM_007_loader_error_with_omitted_mode_preserves_established_failure(
+    tmp_path,
+):
+    """GUID: CFM-007; a loader failure keeps established behavior in text mode."""
+    config_file = tmp_path / "config.cfg"
+    config_file.write_text("content")
+    config = flask.Config(str(tmp_path))
+    loader_error = ValueError("loader failed")
+
+    def load(file):
+        raise loader_error
+
+    with pytest.raises(ValueError) as error:
+        config.from_file("config.cfg", load)
+
+    assert error.value is loader_error
+
+
+def test_CFM_007_loader_error_with_binary_mode_preserves_established_failure(tmp_path):
+    """GUID: CFM-007; a loader failure keeps established behavior in binary mode."""
+    config_file = tmp_path / "config.cfg"
+    config_file.write_bytes(b"content")
+    config = flask.Config(str(tmp_path))
+    loader_error = ValueError("loader failed")
+
+    def load(file):
+        raise loader_error
+
+    with pytest.raises(ValueError) as error:
+        config.from_file("config.cfg", load, mode="b")
+
+    assert error.value is loader_error
 
 
 def test_from_prefixed_env(monkeypatch):
