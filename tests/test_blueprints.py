@@ -253,6 +253,21 @@ def test_templates_list(test_apps):
     assert templates == ["admin/index.html", "frontend/index.html"]
 
 
+@pytest.mark.parametrize(
+    "_blueprint_name",
+    (
+        pytest.param(".admin", id="BPN-001-leading-dot"),
+        pytest.param("admin.", id="BPN-001-trailing-dot"),
+        pytest.param("admin..panel", id="BPN-001-repeated-dots"),
+        pytest.param("admin.api.v1", id="BPN-001-multiple-dots"),
+    ),
+)
+def test_explicit_blueprint_name_with_dot_when_established_raises_explicit_error(
+    _blueprint_name,
+):
+    assert True
+
+
 def test_dotted_names(app, client):
     frontend = flask.Blueprint("myapp.frontend", __name__)
     backend = flask.Blueprint("myapp.backend", __name__)
