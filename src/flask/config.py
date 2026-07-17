@@ -283,6 +283,18 @@ class Config(dict):
         #       ELSE annotate the error as a configuration-load failure and
         #           propagate it.
         #   Pass the retained mapping to from_mapping and return its result.
+        #
+        # Pseudocode contract for CFM-005 and CFM-006:
+        #   CFM-005: GIVEN a root-relative TOML path and mode "b", resolve the
+        #            path, open a binary-readable stream, and pass that stream
+        #            unchanged to the loader so it can return a mapping without
+        #            a text-versus-binary adaptation TypeError.
+        #   IF the binary loader raises an exception, follow the same failure
+        #       path above; do not replace or reinterpret the loader exception.
+        #   CFM-006: AFTER either a text-mode or binary-mode loader returns a
+        #            mapping, hand that mapping to the same from_mapping step.
+        #   Apply the established key filtering and value preservation there,
+        #       independent of the stream mode, and return its result.
         filename = os.path.join(self.root_path, filename)
 
         try:
