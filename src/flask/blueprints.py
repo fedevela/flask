@@ -85,6 +85,10 @@ class BlueprintSetupState:
         to the application.  The endpoint is automatically prefixed with the
         blueprint's name.
         """
+        # BPN-004 architecture contract: this setup-state adapter owns only
+        # qualified endpoint composition and the handoff to ``Flask``. Local
+        # endpoint acceptance and rejection belong upstream to
+        # ``Blueprint.add_url_rule`` and must not be redefined at this seam.
         if self.url_prefix is not None:
             if rule:
                 rule = "/".join((self.url_prefix.rstrip("/"), rule.lstrip("/")))
@@ -418,6 +422,11 @@ class Blueprint(Scaffold):
         """Like :meth:`Flask.add_url_rule` but for a blueprint.  The endpoint for
         the :func:`url_for` function is prefixed with the name of the blueprint.
         """
+        # BPN-004 ownership boundary: endpoint-name validation remains at this
+        # declaration seam, independently of blueprint-name validation in the
+        # constructor. Accepted declarations flow one way through the deferred
+        # callback to ``BlueprintSetupState.add_url_rule``; that adapter must
+        # consume, rather than reinterpret, this validation contract.
         # BPN-004 verification:
         # test_BPN_004_dotted_endpoint_when_declared_for_blueprint_remains_rejected
         # test_BPN_004_accepted_dot_free_endpoint_with_valid_blueprint_remains_accepted
