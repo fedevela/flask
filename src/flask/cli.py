@@ -1001,6 +1001,15 @@ def shell_command() -> None:
 def routes_command(sort: str, all_methods: bool) -> None:
     """Show all registered routes with endpoints and methods."""
 
+    # ROUTES-011 pseudocode -- read-only routing boundary:
+    # INPUT the application's already-registered URL map.
+    # SNAPSHOT its rules for display; DO NOT add, remove, or mutate a rule, endpoint,
+    # blueprint registration, or URL-map ordering state.
+    # DO NOT bind or match the map and DO NOT dispatch a request while deriving or
+    # rendering domain information.
+    # IF display preparation or output fails, PROPAGATE the command failure without
+    # changing registration, matching, or dispatch state.
+    # OUTPUT text only; HAND OFF no display-derived value to the routing runtime.
     rules = list(current_app.url_map.iter_rules())
     if not rules:
         click.echo("No routes were registered.")
@@ -1008,11 +1017,27 @@ def routes_command(sort: str, all_methods: bool) -> None:
 
     ignored_methods = set(() if all_methods else ("HEAD", "OPTIONS"))
 
+    # ROUTES-008 pseudocode -- preserve the selected existing ordering:
+    # INPUT the rule snapshot and the command's selected sort mode.
+    # IF mode is endpoint or rule, ORDER by that existing attribute key.
+    # ELSE IF mode is methods, ORDER by the existing sorted-methods key.
+    # ELSE mode is match, RETAIN URL-map iteration order unchanged.
+    # DERIVE domain values only after ordering and never use domain as a sort key.
+    # HAND OFF this same ordered sequence to every parallel display projection.
     if sort in ("endpoint", "rule"):
         rules = sorted(rules, key=attrgetter(sort))
     elif sort == "methods":
         rules = sorted(rules, key=lambda rule: sorted(rule.methods))  # type: ignore
 
+    # ROUTES-007 pseudocode -- one accurate row projection per registered rule:
+    # FOR EACH rule in the ordered snapshot, exactly once:
+    #     READ endpoint and rule text directly from that same registered rule.
+    #     DERIVE methods from that rule's methods, removing only the methods excluded
+    #     by the existing all-methods option, then sort and join them as before.
+    #     DERIVE exactly one domain value for that same rule.
+    # KEEP the rule, methods, and domain sequences index-aligned and equal in length.
+    # FOR EACH aligned tuple, EMIT exactly one row containing that rule's endpoint,
+    # derived methods, unchanged rule text, and derived domain.
     rule_methods = [
         ", ".join(sorted(rule.methods - ignored_methods))  # type: ignore
         for rule in rules
