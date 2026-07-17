@@ -1018,6 +1018,30 @@ def routes_command(sort: str, all_methods: bool) -> None:
         for rule in rules
     ]
 
+    # PSEUDOCODE [ROUTES-001, ROUTES-004, ROUTES-009, ROUTES-010]:
+    #   ROUTES-001: associate a configured domain display with every rule.
+    #   ROUTES-004: use SERVER_NAME for a rule with no explicit subdomain.
+    #   ROUTES-009: preserve successful output for base-domain-only rules.
+    #   ROUTES-010: preserve all rules and use a stable display when no usable
+    #       SERVER_NAME exists.
+    #   INPUT ordered rules and the application's configured SERVER_NAME.
+    #   IF SERVER_NAME is usable:
+    #       base_domain_display <- SERVER_NAME
+    #   ELSE:
+    #       base_domain_display <- one deterministic no-domain representation
+    #   FOR EACH rule in ordered rules, without filtering or skipping a rule:
+    #       IF rule has no explicit subdomain:
+    #           domain_display <- base_domain_display
+    #       ELSE:
+    #           domain_display <- the domain supplied by the applicable
+    #               explicit-domain logic (outside these requirements)
+    #       APPEND domain_display to a sequence aligned one-to-one with rules
+    #   ADD a Domain header and compute its width from every domain display.
+    #   RENDER each rule exactly once with its aligned domain display.
+    #   ON missing or unusable SERVER_NAME, continue rendering successfully;
+    #       use the same no-domain representation for every affected rule and
+    #       on every execution for the same route configuration.
+
     headers = ("Endpoint", "Methods", "Rule")
     widths = (
         max(len(rule.endpoint) for rule in rules),
