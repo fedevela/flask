@@ -500,31 +500,97 @@ class TestRoutes:
 
     def test_routes_001_every_listed_route_displays_configured_domain(self):
         """GUID: ROUTES-001 - every listed route displays its domain."""
-        assert True
+        app = Flask(__name__)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/first", endpoint="first")
+        app.add_url_rule("/second", endpoint="second")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[0].split()[-1] == "Domain"
+        rows = result.output.splitlines()[2:]
+        assert len(rows) == len(list(app.url_map.iter_rules()))
+        assert all(row.split()[-1] == "test.local" for row in rows)
 
     def test_routes_004_route_without_subdomain_displays_server_name(self):
         """GUID: ROUTES-004 - a base route displays SERVER_NAME."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "test.local"
 
     def test_routes_009_no_subdomain_routes_command_succeeds(self):
         """GUID: ROUTES-009 - the routes command succeeds for base routes."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
 
     def test_routes_009_no_subdomain_routes_display_base_server_name(self):
         """GUID: ROUTES-009 - base-only routes display the server name."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.config["SERVER_NAME"] = "test.local"
+        app.add_url_rule("/first", endpoint="first")
+        app.add_url_rule("/second", endpoint="second")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert [line.split()[-1] for line in result.output.splitlines()[2:]] == [
+            "test.local",
+            "test.local",
+        ]
 
     def test_routes_010_no_server_name_command_succeeds(self):
         """GUID: ROUTES-010 - the command succeeds without SERVER_NAME."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        assert result.output.splitlines()[2].split()[-1] == "<none>"
 
     def test_routes_010_no_server_name_repeats_same_no_domain_value(self):
         """GUID: ROUTES-010 - repeated runs use one stable display."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.add_url_rule("/", endpoint="index")
+        cli = FlaskGroup(create_app=lambda: app)
+        runner = CliRunner()
+
+        first = runner.invoke(cli, ["routes"])
+        second = runner.invoke(cli, ["routes"])
+
+        assert first.exit_code == second.exit_code == 0
+        assert first.output == second.output
+        assert first.output.splitlines()[2].split()[-1] == "<none>"
 
     def test_routes_010_no_server_name_keeps_every_affected_route(self):
         """GUID: ROUTES-010 - no affected route is omitted."""
-        assert True
+        app = Flask(__name__, static_folder=None)
+        app.add_url_rule("/first", endpoint="first")
+        app.add_url_rule("/second", endpoint="second")
+        cli = FlaskGroup(create_app=lambda: app)
+
+        result = CliRunner().invoke(cli, ["routes"])
+
+        assert result.exit_code == 0
+        rows = result.output.splitlines()[2:]
+        assert [row.split()[0] for row in rows] == ["first", "second"]
+        assert all(row.split()[-1] == "<none>" for row in rows)
 
 
 def dotenv_not_available():

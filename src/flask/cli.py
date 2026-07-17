@@ -1018,54 +1018,31 @@ def routes_command(sort: str, all_methods: bool) -> None:
         for rule in rules
     ]
 
-    # PSEUDOCODE [ROUTES-001, ROUTES-004, ROUTES-009, ROUTES-010]:
-    #   ROUTES-001: associate a configured domain display with every rule.
-    #   ROUTES-004: use SERVER_NAME for a rule with no explicit subdomain.
-    #   ROUTES-009: preserve successful output for base-domain-only rules.
-    #   ROUTES-010: preserve all rules and use a stable display when no usable
-    #       SERVER_NAME exists.
-    #   INPUT ordered rules and the application's configured SERVER_NAME.
-    #   IF SERVER_NAME is usable:
-    #       base_domain_display <- SERVER_NAME
-    #   ELSE:
-    #       base_domain_display <- one deterministic no-domain representation
-    #   FOR EACH rule in ordered rules, without filtering or skipping a rule:
-    #       IF rule has no explicit subdomain:
-    #           domain_display <- base_domain_display
-    #       ELSE:
-    #           domain_display <- the domain supplied by the applicable
-    #               explicit-domain logic (outside these requirements)
-    #       APPEND domain_display to a sequence aligned one-to-one with rules
-    #   ADD a Domain header and compute its width from every domain display.
-    #   RENDER each rule exactly once with its aligned domain display.
-    #   ON missing or unusable SERVER_NAME, continue rendering successfully;
-    #       use the same no-domain representation for every affected rule and
-    #       on every execution for the same route configuration.
+    server_name = current_app.config.get("SERVER_NAME")
 
-    # ARCHITECTURE [ROUTES-001, ROUTES-004, ROUTES-009, ROUTES-010]:
-    #   routes_command owns domain presentation; URL matching and Rule objects
-    #   remain unchanged. Extend this local table model with one domain display
-    #   value per ordered rule, derived from Rule metadata and SERVER_NAME.
-    #   Keep the values aligned with rules and rule_methods through sorting,
-    #   width calculation, and row rendering so no route can be dropped.
-    #   Dependency direction is app configuration and routing metadata -> local
-    #   display model -> Click output. The fallback is a presentation concern
-    #   at this seam and must not become routing configuration or public API.
+    if not isinstance(server_name, str) or not server_name.strip():
+        server_name = "<none>"
 
-    headers = ("Endpoint", "Methods", "Rule")
+    # ROUTES-001, ROUTES-004, ROUTES-009, ROUTES-010: Keep one domain value
+    # aligned with every rule. Explicit subdomain and host construction remains
+    # outside this base-domain presentation.
+    rule_domains = [server_name] * len(rules)
+
+    headers = ("Endpoint", "Methods", "Rule", "Domain")
     widths = (
         max(len(rule.endpoint) for rule in rules),
         max(len(methods) for methods in rule_methods),
         max(len(rule.rule) for rule in rules),
+        max(len(domain) for domain in rule_domains),
     )
     widths = [max(len(h), w) for h, w in zip(headers, widths)]
-    row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}".format(*widths)
+    row = "{{0:<{0}}}  {{1:<{1}}}  {{2:<{2}}}  {{3:<{3}}}".format(*widths)
 
     click.echo(row.format(*headers).strip())
     click.echo(row.format(*("-" * width for width in widths)))
 
-    for rule, methods in zip(rules, rule_methods):
-        click.echo(row.format(rule.endpoint, methods, rule.rule).rstrip())
+    for rule, methods, domain in zip(rules, rule_methods, rule_domains):
+        click.echo(row.format(rule.endpoint, methods, rule.rule, domain).rstrip())
 
 
 cli = FlaskGroup(
