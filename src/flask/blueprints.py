@@ -181,6 +181,10 @@ class Blueprint(Scaffold):
         root_path: t.Optional[str] = None,
         cli_group: t.Optional[str] = _sentinel,  # type: ignore
     ):
+        # BPN-001 architecture: Blueprint owns explicit-name validation at
+        # this construction boundary, before Scaffold initializes any state.
+        # ``self.name = name`` below is the integration seam; registration and
+        # nested-blueprint composition consume only the established name.
         super().__init__(
             import_name=import_name,
             static_folder=static_folder,
