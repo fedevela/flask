@@ -1036,6 +1036,14 @@ def routes_command(sort: str, all_methods: bool) -> None:
     #     ELSE:
     #         CONTINUE through the existing subdomain/server-name domain flow.
     # HAND OFF one selected domain per rule to width calculation and row rendering.
+    #
+    # ROUTES-005 architecture boundary:
+    # - The URL map owns the explicit host metadata exposed by each Rule.
+    # - This command owns the display-only projection into rule_domains, where
+    #   Rule.host is the explicit-host input and the existing subdomain/server
+    #   name projection is the fallback; request context is outside this seam.
+    # - Width calculation and row rendering depend only on rule_domains, keeping
+    #   host selection upstream of the shared table-layout contract.
     rule_domains: list[str] = [
         f"{rule.subdomain}.{server_name}"
         if rule.subdomain and server_name != "<none>"
